@@ -12,7 +12,11 @@ if (is_string($tk) && preg_match('/^[0-9a-f]{32}$/', $tk)) {
     if ($me && (int)$me['mesa_id'] !== (int)$M['id'] && strtotime($me['created_at']) < time() - 6 * 3600) $me = null;
 }
 function guest_state() {
-    global $me, $M; if (!$me) return ['me' => null, 'order' => null];
+    global $me, $M;
+    if (!$me) { /* antes de unirse: quiénes ya están anotados sin teléfono, para que elija su nombre */
+        $o = val("SELECT id FROM orders WHERE mesa_id=? AND status='abierta' ORDER BY id LIMIT 1", [$M['id']]);
+        return ['me' => null, 'order' => null, 'first' => !$o || !val('SELECT 1 FROM order_guests WHERE order_id=? LIMIT 1', [$o]), 'people' => $o ? rows("SELECT id,name FROM order_guests WHERE order_id=? AND token='' ORDER BY id", [$o]) : []];
+    }
     $s = order_state($me['order_id']); unset($s['customer_id'], $s['customer'], $s['label']);
     $phones = array_column(rows("SELECT id FROM order_guests WHERE order_id=? AND token<>''", [$me['order_id']]), 'id');
     foreach ($s['guests'] as &$g) $g['phone'] = in_array($g['id'], $phones); unset($g);
@@ -25,7 +29,13 @@ if ($a === 'state') out(guest_state());
 if ($a === 'join') {
     if (!$B['qr_orders']) fail('Aquí los pedidos se hacen con el mesero.');
     if ($me && $me['ostatus'] === 'abierta') out(guest_state());
-    $tk = token(); $gid = tx(function () use ($M, $tk) { return add_guest(mesa_order($M['id']), p('name'), $tk); });
+    $tk = token(); $gid = tx(function () use ($M, $tk) {
+        $oid = mesa_order($M['id']); $c = (int)p('claim');
+        if ($c) { if (!q("UPDATE order_guests SET token=? WHERE id=? AND order_id=? AND token=''", [$tk, $c, $oid])->rowCount()) fail('Ese nombre ya lo tomó otra persona. Escribe el tuyo.'); return $c; }
+        $first = !val('SELECT 1 FROM order_guests WHERE order_id=? LIMIT 1', [$oid]); $g = add_guest($oid, p('name'), $tk);
+        if ($first && isset($_POST['split'])) set_accounts($oid, p('split') === '1', p('split') === '1' ? array_map(function ($x) { return ['name' => is_array($x) && is_string($x['name'] ?? null) ? $x['name'] : '']; }, array_slice(json_decode(p('people', '[]'), true) ?: [], 0, 29)) : []);
+        return $g;
+    });
     setcookie('mesa_yo', $tk, ['expires' => time() + 86400, 'path' => base_path(), 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
     $me = row('SELECT * FROM order_guests WHERE id=?', [$gid]); out(guest_state());
 }
@@ -39,7 +49,8 @@ switch ($a) {
 case 'order':
     if (!$B['qr_orders']) fail('Aquí los pedidos se hacen con el mesero.');
     tx(function () use ($oid, $B) { $o = order_open($oid); if ((int)val("SELECT COUNT(*) FROM order_items WHERE order_id=? AND status='por_confirmar'", [$oid]) > 60) fail('Espera a que confirmen tu pedido anterior.'); add_items($o, json_decode(p('lines'), true), 'qr', (bool)$B['qr_auto']); }); break;
-case 'person': tx(function () use ($oid) { order_open($oid); add_guest($oid, p('name')); }); break;
+case 'person': tx(function () use ($oid) { order_open($oid); q('UPDATE orders SET split=1 WHERE id=?', [$oid]); add_guest($oid, p('name')); }); break;
+case 'accounts': tx(function () use ($oid) { order_open($oid); set_accounts($oid, p('split') === '1', json_decode(p('people', '[]'), true), false); }); break;
 case 'assign': tx(function () use ($oid) { $o = order_open($oid); $i = order_item($o, p('item_id')); if (!mine($i)) fail('Solo esa persona puede cambiar lo que pidió.'); $g = (int)p('guest_id'); if ($g && $g !== (int)$GLOBALS['me']['id'] && val('SELECT token FROM order_guests WHERE id=? AND order_id=?', [$g, $oid]) !== '') fail('Esa persona debe agregarlo desde su teléfono.'); assign_item($o, $i, $g); }); break;
 case 'cancel': tx(function () use ($oid) { $o = order_open($oid); $i = order_item($o, p('item_id')); if ($i['status'] !== 'por_confirmar') fail('Ya fue confirmado. Pide ayuda al mesero para quitarlo.'); if (!mine($i)) fail('Solo esa persona puede quitar lo que pidió.'); cancel_item($o, $i); recalc($oid); }); break;
 case 'pay':

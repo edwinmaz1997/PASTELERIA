@@ -119,7 +119,7 @@ function order_state($oid) {
     foreach ($net as $k => $n) $due[$k] = max(0, $n - ($gp[$k] ?? 0));
     if (array_sum($due) !== $left) $due = array_sum($due) ? allocate($left, $due) : $due; // pagos generales o de más se reparten entre los demás
     foreach ($guests as &$g) { $k = $g['id']; $g += ['share' => $net[$k] / 100, 'shared' => $sh[$k] / 100, 'paid' => ($gp[$k] ?? 0) / 100, 'adjust' => ($net[$k] - $gross[$k]) / 100, 'due' => $due[$k] / 100, 'waiting' => $wait[$k] / 100]; } unset($g);
-    return ['id' => (int)$o['id'], 'number' => (int)$o['number'], 'type' => $o['type'], 'mesa_id' => $o['mesa_id'], 'mesa' => $o['mesa'], 'label' => $o['label'], 'status' => $o['status'], 'customer_id' => $o['customer_id'], 'customer' => $o['customer'], 'opened_at' => $o['opened_at'],
+    return ['id' => (int)$o['id'], 'number' => (int)$o['number'], 'type' => $o['type'], 'mesa_id' => $o['mesa_id'], 'mesa' => $o['mesa'], 'label' => $o['label'], 'status' => $o['status'], 'customer_id' => $o['customer_id'], 'customer' => $o['customer'], 'opened_at' => $o['opened_at'], 'split' => $o['split'] === null ? count($guests) > 1 : (bool)$o['split'],
         'items' => $items, 'guests' => $guests, 'payments' => $pays, 'subtotal' => (float)$o['subtotal'], 'discount' => (float)$o['discount'], 'charges' => array_map(function ($c) { return ['id' => (int)$c['id'], 'name' => $c['name'], 'amount' => (float)$c['amount']]; }, rows('SELECT id,name,amount FROM order_charges WHERE order_id=? ORDER BY id', [$o['id']])), 'total' => $total / 100, 'paid' => $paid / 100, 'pending' => $pend / 100, 'left' => $left / 100, 'unconfirmed' => $unc / 100, 'shared' => $shared / 100];
 }
 
@@ -127,6 +127,15 @@ function add_guest($oid, $name, $token = '') {
     $name = cut($name, 40); if ($name === '') fail('Escribe un nombre.');
     $n = (int)val('SELECT COUNT(*) FROM order_guests WHERE order_id=?', [$oid]); if ($n >= 30) fail('Ya hay demasiadas personas en esta cuenta.');
     return ins('order_guests', ['order_id' => $oid, 'name' => $name, 'token' => $token, 'color' => $n % 8, 'created_at' => date('Y-m-d H:i:s')]);
+}
+/* Cuenta única o separada, con las personas de la mesa. $people: [{id?, name}]; las que no traen id se agregan. */
+function set_accounts($oid, $split, $people, $rename = true) {
+    if (!is_array($people)) $people = []; if (count($people) > 30) fail('Son demasiadas personas para una cuenta.');
+    q('UPDATE orders SET split=? WHERE id=?', [$split ? 1 : 0, $oid]);
+    foreach ($people as $x) {
+        $n = cut($x['name'] ?? '', 40); $id = (int)($x['id'] ?? 0); if ($n === '') continue;
+        if ($id) { if ($rename) q('UPDATE order_guests SET name=? WHERE id=? AND order_id=?', [$n, $id, $oid]); } else add_guest($oid, $n);
+    }
 }
 /* Pasa un producto (o parte) a otra persona; 0 = compartido. $togo: 1 para llevar, 0 para la mesa, null sin cambio. */
 function assign_item($o, $it, $guest, $qty = null, $togo = null) {

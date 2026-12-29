@@ -31,6 +31,14 @@ case 'mesas':
         'loose' => $loose, 'calls' => $calls]);
 case 'order': need('orden'); order_guard(g('id')); out(['order' => order_state((int)g('id'))]);
 case 'open': need('orden'); out(['id' => tx(function () { return mesa_order((int)p('mesa_id')); })]);
+case 'start': /* abrir mesa con sus personas; si ya estaba ocupada solo devuelve su pedido */
+    need('orden');
+    $r = tx(function () {
+        $id = mesa_order((int)p('mesa_id'), false); if ($id) return [$id, true];
+        $id = mesa_order((int)p('mesa_id')); set_accounts($id, p('split') === '1', json_decode(p('people', '[]'), true)); return [$id, false];
+    });
+    out(['order' => order_state($r[0]), 'busy' => $r[1]]);
+case 'accounts': need('orden'); tx(function () use ($oid) { order_open($oid); set_accounts($oid, p('split') === '1', json_decode(p('people', '[]'), true)); }); out(['order' => order_state($oid)]);
 case 'send':
     need('orden');
     $id = tx(function () use ($oid) {
@@ -63,7 +71,7 @@ case 'item_served':
     need('orden');
     tx(function () use ($oid) { order_lock($oid); $i = (int)p('item_id'); q("UPDATE order_items SET status='entregado' WHERE order_id=? AND status='listo'" . ($i ? ' AND id=' . $i : ''), [$oid]); });
     out(['order' => order_state($oid)]);
-case 'guest_add': need('orden'); $gid = tx(function () use ($oid) { $o = order_open($oid); return add_guest($o['id'], p('name')); }); out(['guest_id' => $gid, 'order' => order_state($oid)]);
+case 'guest_add': need('orden'); $gid = tx(function () use ($oid) { $o = order_open($oid); q('UPDATE orders SET split=1 WHERE id=?', [$oid]); return add_guest($o['id'], p('name')); }); out(['guest_id' => $gid, 'order' => order_state($oid)]);
 case 'guest_edit':
     need('orden');
     tx(function () use ($oid) {
@@ -112,6 +120,7 @@ case 'move': /* cambiar de mesa, o unir si la otra está ocupada */
         if (!$dest) { q("UPDATE orders SET mesa_id=?, type='mesa' WHERE id=?", [$to, $oid]); q('UPDATE calls SET mesa_id=? WHERE order_id=? AND done=0', [$to, $oid]); return $oid; }
         $d = order_open($dest); $n = (int)val('SELECT COUNT(*) FROM order_guests WHERE order_id=?', [$dest]);
         foreach (rows('SELECT id FROM order_guests WHERE order_id=? ORDER BY id', [$oid]) as $g) q('UPDATE order_guests SET order_id=?, color=? WHERE id=?', [$dest, $n++ % 8, $g['id']]);
+        if ($o['split'] || $d['split']) q('UPDATE orders SET split=1 WHERE id=?', [$dest]);
         q('UPDATE order_items SET order_id=? WHERE order_id=?', [$dest, $oid]); q('UPDATE payments SET order_id=? WHERE order_id=?', [$dest, $oid]); q('UPDATE order_charges SET order_id=? WHERE order_id=?', [$dest, $oid]);
         q('UPDATE calls SET order_id=?, mesa_id=? WHERE order_id=? AND done=0', [$dest, $to, $oid]);
         q('UPDATE orders SET discount=? WHERE id=?', [dec(cents($d['discount']) + cents($o['discount'])), $dest]);
