@@ -23,7 +23,7 @@ function head($title, $c, $c2, $extra = '') {
 function nav_items() {
     global $B;
     if (!$B) return ['admin' => ['Resumen', 'chart'], 'negocios' => ['Negocios', 'store'], 'pagos' => ['Pagos', 'card'], 'plataforma' => ['Ajustes', 'gear']];
-    $all = ['inicio' => ['Inicio', 'home'], 'mesas' => ['Mesas', 'mesa'], 'orden' => ['Vender', 'cart'], 'cocina' => ['Cocina', 'chef'], 'ventas' => ['Ventas', 'receipt'], 'caja' => ['Caja', 'cash'], 'productos' => ['Productos', 'box'], 'clientes' => ['Clientes', 'users'], 'proveedores' => ['Proveedores', 'truck'], 'compras' => ['Compras', 'bag'], 'gastos' => ['Gastos', 'out'], 'reportes' => ['Reportes', 'chart'], 'configuracion' => ['Mi negocio', 'gear'], 'membresia' => ['Membresía', 'card']];
+    $all = ['orden' => ['Vender', 'cart'], 'mesas' => ['Mesas', 'mesa'], 'inicio' => ['Inicio', 'home'], 'cocina' => ['Cocina', 'chef'], 'ventas' => ['Ventas', 'receipt'], 'caja' => ['Caja', 'cash'], 'productos' => ['Productos', 'box'], 'clientes' => ['Clientes', 'users'], 'proveedores' => ['Proveedores', 'truck'], 'compras' => ['Compras', 'bag'], 'gastos' => ['Gastos', 'out'], 'reportes' => ['Reportes', 'chart'], 'configuracion' => ['Mi negocio', 'gear'], 'membresia' => ['Membresía', 'card']];
     return array_filter($all, function ($k) { return can($k); }, ARRAY_FILTER_USE_KEY);
 }
 function page_top($title, $cur, $actions = '', $class = '') {
@@ -31,7 +31,7 @@ function page_top($title, $cur, $actions = '', $class = '') {
     $name = $B['name'] ?? pset('name', 'Mesa Lista'); $logo = $B ? $B['logo'] : pset('logo');
     head("$title | $name", $c, $c2, $B ? '<link rel="manifest" href="manifest.php" crossorigin="use-credentials">' : '');
     $nav = nav_items(); $keys = array_keys($nav); $bottom = array_slice($keys, 0, count($keys) > 5 ? 4 : 5);
-    if ($B && count($keys) > 5) $bottom = array_slice(array_values(array_intersect(['mesas', 'orden', 'cocina', 'ventas'], $keys)), 0, 4);
+    if ($B && count($keys) > 5) $bottom = array_slice(array_values(array_intersect(['orden', 'mesas', 'cocina', 'ventas'], $keys)), 0, 4);
     $link = function ($k, $cls = '') use ($nav, $cur) { return '<a class="' . $cls . ($k === $cur ? ' on' : '') . '" href="' . url($k) . '"' . ($k === $cur ? ' aria-current="page"' : '') . '>' . icon($nav[$k][1]) . '<span>' . $nav[$k][0] . '</span></a>'; };
     $mark = $logo ? '<img src="' . h(img($logo)) . '" alt="">' : '<b>' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</b>';
     echo '<body class="shell ' . $class . '">' . sprite();
