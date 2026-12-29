@@ -9,3 +9,9 @@ POS con gestión de mesas para varios negocios. PHP 7.4 + MySQL, sin dependencia
 - `app/schema.php`: tablas. Al cambiar el esquema, subir `SCHEMA_VERSION`; se actualiza solo.
 
 Deploy automático por FTPS a `delcastillo.nuevaexpress.com` en cada push a `main`. No toca `config/config.local.php` ni `uploads/`.
+
+## Eventos programados
+`app/events.php`, `app/pages/eventos.php`. Cada evento tiene un pedido `orders.type='evento'`; solo lo ve el propietario. Los recordatorios se revisan cuando alguien tiene abierto el sistema. Para que salgan aunque nadie lo tenga abierto, crear en cPanel un Cron Job cada 15 minutos:
+
+    wget -q -O /dev/null https://delcastillo.nuevaexpress.com/cron.php
+

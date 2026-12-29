@@ -11,10 +11,11 @@ function allocate($total, $w) {
     foreach ($rem as $k => $_) { if ($left-- <= 0) break; $o[$k]++; }
     return $o;
 }
-function order_lock($id) { global $B; $o = row('SELECT * FROM orders WHERE id=? AND business_id=? FOR UPDATE', [(int)$id, $B['id']]); if (!$o) fail('No se encontró el pedido.'); return $o; }
+function order_lock($id) { global $B; $o = row('SELECT * FROM orders WHERE id=? AND business_id=? FOR UPDATE', [(int)$id, $B['id']]); if (!$o || ($o['type'] === 'evento' && !is_owner())) fail('No se encontró el pedido.'); return $o; }
 /* Quien no es propietario solo ve cuentas abiertas y las cerradas hoy */
 function order_guard($id) {
     global $B; if (is_owner()) return;
+    if (val("SELECT 1 FROM orders WHERE id=? AND type='evento'", [(int)$id])) fail('No se encontró el pedido.'); // los eventos son solo del propietario
     if (val("SELECT 1 FROM orders WHERE id=? AND business_id=? AND status<>'abierta' AND COALESCE(closed_at,opened_at)<?", [(int)$id, $B['id'], date('Y-m-d 00:00:00')])) fail('Solo puedes ver las ventas de hoy.');
 }
 function order_open($id) { $o = order_lock($id); if ($o['status'] !== 'abierta') fail('Este pedido ya está cerrado.'); return $o; }
@@ -54,14 +55,15 @@ function add_items($o, $lines, $source, $auto) {
     global $B; if (!is_array($lines) || !$lines) fail('No hay productos para agregar.');
     if (count($lines) > 80) fail('Son demasiados productos en un solo envío.');
     $now = date('Y-m-d H:i:s'); $gs = array_column(rows('SELECT id FROM order_guests WHERE order_id=?', [$o['id']]), 'id'); $need = [];
+    $ev = $o['type'] === 'evento' && val('SELECT status FROM events WHERE order_id=?', [$o['id']]) === 'programado'; // se prepara y descuenta después
     foreach ($lines as $l) {
         if ($source === 'staff' && !empty($l['libre'])) { /* venta libre: texto, cantidad y precio escritos a mano; no toca el catálogo ni la existencia */
             need('libre'); $n = cut($l['name'] ?? '', 120); if ($n === '') fail('Escribe qué se vende en cada línea.'); $g = (int)($l['guest_id'] ?? 0); if ($g && !in_array($g, $gs)) $g = 0;
-            ins('order_items', ['order_id' => $o['id'], 'product_id' => 0, 'guest_id' => $g ?: null, 'name' => $n, 'qty' => round(num($l['qty'] ?? 0, 0.01, 9999), 2), 'price' => dec(cents(num($l['price'] ?? 0, 0, 9999999))), 'cost' => num(($l['cost'] ?? '') === '' ? 0 : $l['cost'], 0, 9999999), 'notes' => cut($l['notes'] ?? '', 160), 'togo' => !empty($l['togo']) ? 1 : 0, 'status' => 'entregado', 'source' => 'libre', 'user_id' => user()['id'] ?? null, 'created_at' => $now, 'sent_at' => $now]);
+            ins('order_items', ['order_id' => $o['id'], 'product_id' => 0, 'guest_id' => $g ?: null, 'name' => $n, 'qty' => round(num($l['qty'] ?? 0, 0.01, 9999), 2), 'price' => dec(cents(num($l['price'] ?? 0, 0, 9999999))), 'cost' => num(($l['cost'] ?? '') === '' ? 0 : $l['cost'], 0, 9999999), 'notes' => cut($l['notes'] ?? '', 160), 'togo' => !empty($l['togo']) ? 1 : 0, 'status' => $ev ? 'programado' : 'entregado', 'source' => 'libre', 'user_id' => user()['id'] ?? null, 'created_at' => $now, 'sent_at' => $now]);
             continue;
         }
         $p = row('SELECT * FROM products WHERE id=? AND business_id=? AND active=1', [(int)($l['product_id'] ?? 0), $B['id']]);
-        if (!$p || !$p['available'] || ($source === 'qr' && !$p['in_menu'])) fail(($p ? $p['name'] : 'Un producto') . ' ya no está disponible.');
+        if (!$p || (!$p['available'] && !$ev) || ($source === 'qr' && !$p['in_menu'])) fail(($p ? $p['name'] : 'Un producto') . ' ya no está disponible.');
         $qty = $source === 'qr' ? (float)(int)num($l['qty'] ?? 0, 1, 50) : round(num($l['qty'] ?? 0, 0.01, 9999), 2);
         /* Con variantes, el precio, el costo y lo que descuenta de existencia salen de la variante */
         $vs = rows('SELECT * FROM product_variants WHERE product_id=? AND business_id=? AND active=1', [$p['id'], $B['id']]); $v = null; $units = 1;
@@ -72,8 +74,8 @@ function add_items($o, $lines, $source, $auto) {
         }
         $g = (int)($l['guest_id'] ?? 0); if ($g && !in_array($g, $gs)) $g = 0;
         if (!$auto && $p['track_stock']) { $need[$p['id']] = ($need[$p['id']] ?? 0) + $qty * $units; if ($need[$p['id']] > $p['stock']) fail('Solo quedan ' . qty(max(0, $p['stock'])) . ' de ' . $p['name'] . '.'); }
-        $id = ins('order_items', ['order_id' => $o['id'], 'product_id' => $p['id'], 'variant_id' => $v['id'] ?? null, 'units' => $units, 'guest_id' => $g ?: null, 'name' => $p['name'], 'qty' => $qty, 'price' => $p['price'], 'cost' => $p['cost'], 'notes' => cut($l['notes'] ?? '', 160), 'togo' => $source === 'staff' && !empty($l['togo']) ? 1 : 0, 'status' => 'por_confirmar', 'source' => $source, 'user_id' => user()['id'] ?? null, 'created_at' => $now]);
-        if ($auto) accept_item($o, row('SELECT * FROM order_items WHERE id=?', [$id]), $now);
+        $id = ins('order_items', ['order_id' => $o['id'], 'product_id' => $p['id'], 'variant_id' => $v['id'] ?? null, 'units' => $units, 'guest_id' => $g ?: null, 'name' => $p['name'], 'qty' => $qty, 'price' => $p['price'], 'cost' => $p['cost'], 'notes' => cut($l['notes'] ?? '', 160), 'togo' => $source === 'staff' && !empty($l['togo']) ? 1 : 0, 'status' => $ev ? 'programado' : 'por_confirmar', 'source' => $source, 'user_id' => user()['id'] ?? null, 'created_at' => $now]);
+        if ($auto && !$ev) accept_item($o, row('SELECT * FROM order_items WHERE id=?', [$id]), $now);
     }
     recalc($o['id']);
 }
@@ -169,6 +171,7 @@ function cash_expected($s) {
     return cents($s['opening']) + cents($in) - cents($out);
 }
 function close_if_paid($o, $force = false) {
+    if ($o['type'] === 'evento' && val('SELECT status FROM events WHERE order_id=?', [$o['id']]) !== 'entregado') { recalc($o['id']); if ($force) fail('El evento se cierra cuando lo marques como entregado.'); return false; }
     $total = recalc($o['id']); $paid = paid_cents($o['id']);
     if ($total > $paid || (!$paid && !$force)) return false;
     if (val("SELECT 1 FROM payments WHERE order_id=? AND status='pendiente' LIMIT 1", [$o['id']])) { if ($force) fail('Hay un voucher por revisar en este pedido.'); return false; }
@@ -198,7 +201,7 @@ function pay_order($o, $d) {
 }
 /* Un pedido sin mesa que quedó sin productos ni pagos deja de existir para el personal. Solo se ve en Reportes, Anuladas. */
 function discard_if_empty($o) {
-    if ($o['mesa_id'] || val("SELECT 1 FROM order_items WHERE order_id=? AND status<>'cancelado' LIMIT 1", [$o['id']]) || val("SELECT 1 FROM payments WHERE order_id=? AND status IN ('confirmado','pendiente') LIMIT 1", [$o['id']])) return false;
+    if ($o['mesa_id'] || $o['type'] === 'evento' || val("SELECT 1 FROM order_items WHERE order_id=? AND status<>'cancelado' LIMIT 1", [$o['id']]) || val("SELECT 1 FROM payments WHERE order_id=? AND status IN ('confirmado','pendiente') LIMIT 1", [$o['id']])) return false;
     q("UPDATE orders SET status='descartada', subtotal=0, discount=0, charges=0, total=(SELECT COALESCE(SUM(qty*price),0) FROM order_items WHERE order_id=?), void_reason='Descartada antes de cobrar', closed_at=NOW() WHERE id=?", [$o['id'], $o['id']]); close_calls($o); return true;
 }
 function void_order($o, $reason) {

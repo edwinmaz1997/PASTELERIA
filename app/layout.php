@@ -23,7 +23,7 @@ function head($title, $c, $c2, $extra = '') {
 function nav_items() {
     global $B;
     if (!$B) return ['admin' => ['Resumen', 'chart'], 'negocios' => ['Negocios', 'store'], 'pagos' => ['Pagos', 'card'], 'plataforma' => ['Ajustes', 'gear']];
-    $all = ['orden' => ['Vender', 'cart'], 'mesas' => ['Mesas', 'mesa'], 'inicio' => ['Inicio', 'home'], 'cocina' => ['Cocina', 'chef'], 'libre' => ['Venta libre', 'edit'], 'ventas' => ['Ventas', 'receipt'], 'caja' => ['Caja', 'cash'], 'productos' => ['Productos', 'box'], 'clientes' => ['Clientes', 'users'], 'proveedores' => ['Proveedores', 'truck'], 'compras' => ['Compras', 'bag'], 'gastos' => ['Gastos', 'out'], 'reportes' => ['Reportes', 'chart'], 'configuracion' => ['Mi negocio', 'gear'], 'membresia' => ['Membresía', 'card']];
+    $all = ['orden' => ['Vender', 'cart'], 'mesas' => ['Mesas', 'mesa'], 'inicio' => ['Inicio', 'home'], 'cocina' => ['Cocina', 'chef'], 'libre' => ['Venta libre', 'edit'], 'eventos' => ['Eventos', 'cal'], 'ventas' => ['Ventas', 'receipt'], 'caja' => ['Caja', 'cash'], 'productos' => ['Productos', 'box'], 'clientes' => ['Clientes', 'users'], 'proveedores' => ['Proveedores', 'truck'], 'compras' => ['Compras', 'bag'], 'gastos' => ['Gastos', 'out'], 'reportes' => ['Reportes', 'chart'], 'configuracion' => ['Mi negocio', 'gear'], 'membresia' => ['Membresía', 'card']];
     return array_filter($all, function ($k) { return can($k); }, ARRAY_FILTER_USE_KEY);
 }
 function page_top($title, $cur, $actions = '', $class = '') {

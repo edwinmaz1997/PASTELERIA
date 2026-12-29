@@ -2,7 +2,7 @@
 defined('APP') || exit;
 /* Avisos al personal: campanita, sonido y notificaciones del dispositivo (Web Push, sin servicios externos de pago). */
 /* tipo => [permiso que debe tener quien lo recibe, icono] */
-const ALERT_KINDS = ['mesero' => ['mesas', 'bell'], 'cuenta' => ['mesas', 'receipt'], 'pedido' => ['mesas', 'bag'], 'voucher' => ['cobrar', 'clip'], 'listo' => ['mesas', 'chef']];
+const ALERT_KINDS = ['mesero' => ['mesas', 'bell'], 'cuenta' => ['mesas', 'receipt'], 'pedido' => ['mesas', 'bag'], 'voucher' => ['cobrar', 'clip'], 'listo' => ['mesas', 'chef'], 'evento' => ['eventos', 'cal']];
 
 function user_can($u, $perm) {
     if ($u['role'] === 'propietario' || $u['role'] === 'super') return true;
@@ -16,7 +16,7 @@ function notify($kind, $title, $body, $order_id = null, $mesa_id = null, $call_i
     if (in_array($kind, ['pedido', 'listo', 'voucher'], true) && $order_id) alerts_done('kind=? AND order_id=?', [$kind, $order_id]);
     $id = ins('alerts', ['business_id' => $B['id'], 'kind' => $kind, 'title' => cut($title, 120), 'body' => cut($body, 200), 'order_id' => $order_id, 'mesa_id' => $mesa_id, 'call_id' => $call_id, 'user_id' => user()['id'] ?? null, 'created_at' => date('Y-m-d H:i:s')]);
     if (!isset($PUSHQ)) { $PUSHQ = []; register_shutdown_function('push_flush'); }
-    $PUSHQ[] = ['kind' => $kind, 'biz' => $B['id'], 'by' => $kind === 'listo' ? (user()['id'] ?? 0) : 0, 'msg' => ['id' => $id, 'title' => cut($title, 120), 'body' => cut($body, 200), 'url' => $order_id ? 'index.php?p=orden&id=' . $order_id : 'index.php?p=mesas', 'icon' => $B['logo'] ? img($B['logo']) : 'assets/icon.png']];
+    $PUSHQ[] = ['kind' => $kind, 'biz' => $B['id'], 'by' => $kind === 'listo' ? (user()['id'] ?? 0) : 0, 'msg' => ['id' => $id, 'title' => cut($title, 120), 'body' => cut($body, 200), 'url' => $kind === 'evento' ? 'index.php?p=eventos&o=' . $order_id : ($order_id ? 'index.php?p=orden&id=' . $order_id : 'index.php?p=mesas'), 'icon' => $B['logo'] ? img($B['logo']) : 'assets/icon.png']];
 }
 function alerts_done($where, $a) { global $B; q("UPDATE alerts SET done=1 WHERE business_id=? AND done=0 AND ($where)", array_merge([$B['id']], $a)); }
 /* La mesa o el pedido se cerró: ya no hay nada que atender ahí */
