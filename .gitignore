@@ -1,0 +1,4 @@
+config/config.local.php
+uploads/*
+.DS_Store
+*.log
