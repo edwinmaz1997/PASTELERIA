@@ -148,7 +148,7 @@ case 'kitchen':
     need('cocina');
     out(['items' => rows("SELECT i.id,i.order_id,i.name,i.qty,i.notes,i.status,i.sent_at,o.number,o.type,o.label,m.name mesa,g.name guest, TIMESTAMPDIFF(MINUTE,i.sent_at,NOW()) mins
         FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN mesas m ON m.id=o.mesa_id LEFT JOIN order_guests g ON g.id=i.guest_id
-        WHERE o.business_id=? AND o.status<>'anulada' AND i.status IN ('pendiente','preparando','listo') AND i.sent_at>DATE_SUB(NOW(),INTERVAL 18 HOUR) ORDER BY i.sent_at,i.id", [$bid])]);
+        WHERE o.business_id=? AND o.status='abierta' AND i.status IN ('pendiente','preparando','listo') AND i.sent_at>DATE_SUB(NOW(),INTERVAL 18 HOUR) ORDER BY i.sent_at,i.id", [$bid])]);
 case 'kitchen_set':
     need('cocina'); $s = p('status'); if (!in_array($s, ['pendiente', 'preparando', 'listo', 'entregado'], true)) fail('Estado no válido.');
     foreach (json_decode(p('items', '[]'), true) ?: [] as $i) q("UPDATE order_items i JOIN orders o ON o.id=i.order_id SET i.status=? WHERE i.id=? AND o.business_id=? AND i.status IN ('pendiente','preparando','listo')", [$s, (int)$i, $bid]);
