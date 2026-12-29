@@ -29,6 +29,7 @@ document.addEventListener('click',e=>{
   const o=e.target.closest('[data-open]');if(!o)return;const d=document.getElementById(o.dataset.open);if(!d)return;const f=$('form',d);
   if(f&&d.id!=='mas'){f.reset();$$('input[name=id]',f).forEach(i=>i.value='');const h=$('[data-title]',d);if(h)h.textContent=o.dataset.title||h.dataset.title;
     if(o.dataset.fill){const v=JSON.parse(o.dataset.fill);for(const k in v)$$(`[name="${k}"]`,f).forEach(i=>{if(i.type==='checkbox')i.checked=+v[k]===1;else if(i.type==='radio')i.checked=i.value===String(v[k]);else if(i.type!=='file')i.value=v[k]??''})}
+    {const v=o.dataset.fill?JSON.parse(o.dataset.fill):{};$$('.fbox input[type=file]',f).forEach(i=>{const b=$('.fpv',i.closest('.fbox'));b.dataset.cur=v[i.name]?'uploads/public/'+encodeURIComponent(v[i.name]):'';fileView(i)})}
     f.dispatchEvent(new Event('filled'))}
   d.showModal()});
 document.addEventListener('submit',async e=>{const f=e.target;
@@ -78,3 +79,8 @@ $$('[data-pages]').forEach(pages);fitChips();let _fw=innerWidth;addEventListener
   document.addEventListener('invalid',e=>{const i=e.target;e.preventDefault();clear(i);i.classList.add('inv');i.setAttribute('aria-invalid','true');const m=document.createElement('small');m.className='err';m.setAttribute('role','alert');m.textContent=msg(i);i.after(m);i._e=m;if(!first){first=i;setTimeout(()=>{first.focus({preventScroll:true});first.scrollIntoView({block:'center',behavior:'smooth'});first=null})}},true);
   document.addEventListener('input',e=>{if(e.target._e)clear(e.target)});document.addEventListener('change',e=>{if(e.target._e)clear(e.target)});document.addEventListener('close',e=>{if(e.target.tagName==='DIALOG')$$('.inv',e.target).forEach(clear)},true)})();
 document.addEventListener('submit',e=>{const a=e.target.elements.act;if(a&&a.value==='salir')try{Object.keys(sessionStorage).forEach(k=>k.startsWith('borrador_')&&sessionStorage.removeItem(k))}catch(x){}});
+/* Vista previa de archivos: muestra la imagen guardada, o la nueva apenas se elige */
+function fileView(i){const f=i.files[0],box=i.closest('.fbox');let v=box?$('.fpv',box):i.nextElementSibling;if(!box){if(!v||!v.classList.contains('fpv')){v=document.createElement('span');v.className='fpv big';i.after(v)}v.hidden=!f}if(v._u){URL.revokeObjectURL(v._u);v._u=null}v.classList.remove('del');
+  const cur=v.dataset.cur||'',pdf=(i.accept||'').includes('pdf'),image=f&&/^image\//.test(f.type);let src=cur;if(image)src=v._u=URL.createObjectURL(f);v.innerHTML=src&&(!f||image)?`<img src="${esc(src)}" alt="${f?'Imagen nueva':'Imagen actual'}">`:ic(pdf?'clip':'img');
+  if(box){$('.ftx b',box).textContent=f||cur?(pdf&&!cur?'Cambiar archivo':'Cambiar imagen'):pdf?'Elegir foto o PDF':'Elegir imagen';$('.ftx small',box).textContent=f?f.name+(cur?' (reemplaza la actual al guardar)':''):cur?'Esta es la actual':i.dataset.none||'Ninguna elegida'}}
+document.addEventListener('change',e=>{if(e.target.type==='file')fileView(e.target)});
