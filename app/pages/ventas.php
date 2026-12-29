@@ -1,6 +1,6 @@
 <?php
 defined('APP') || exit;
-[$de, $al] = is_owner() ? get_range('today') : [date('Y-m-d'), date('Y-m-d')]; // el personal solo ve el día $st = in_array(g('st'), ['cobrada', 'anulada', 'abierta'], true) ? g('st') : ''; $s = trim(g('s'), "# ");
+[$de, $al] = is_owner() ? get_range('today') : [date('Y-m-d'), date('Y-m-d')]; /* el personal solo ve el día */ $st = in_array(g('st'), ['cobrada', 'anulada', 'abierta'], true) ? g('st') : ''; $s = trim(g('s'), "# ");
 page_top(is_owner() ? 'Ventas' : 'Ventas de hoy', 'ventas', '<a class="btn pri" href="' . url('orden') . '">' . icon('plus') . '<span>Venta rápida</span></a>'); if (is_owner()) echo daterange($de, $al);
 $a = [$B['id'], $de . ' 00:00:00', $al . ' 23:59:59']; $w = "o.business_id=? AND COALESCE(o.closed_at,o.opened_at) BETWEEN ? AND ? AND NOT (o.status='anulada' AND o.total=0)";
 $t = row("SELECT COUNT(*) n, COALESCE(SUM(total),0) t, COALESCE(SUM(tip),0) p FROM orders o WHERE $w AND o.status='cobrada'", $a);
