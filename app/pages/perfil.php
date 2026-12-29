@@ -7,5 +7,5 @@ if ($post) {
     upd('users', $d, $u['id']); flash('Cuenta guardada.'); go(url('perfil'));
 }
 page_top('Mi cuenta', '');
-echo '<form method="post" class="panel form" style="max-width:620px">' . csrf_field() . field('Nombre', 'name', $u['name'], 'required') . field('Correo', 'x', $u['email'], 'disabled') . '<h3>Cambiar contraseña</h3>' . field('Contraseña actual', 'old', '', 'type="password" autocomplete="current-password"') . field('Nueva contraseña', 'new', '', 'type="password" minlength="8" autocomplete="new-password"', 'Mínimo 8 caracteres') . '<div class="wide"><button class="btn pri">Guardar</button></div></form>';
+echo '<form method="post" class="panel form" style="max-width:620px">' . csrf_field() . field('Nombre', 'name', $u['name'], 'required') . field('Usuario para entrar', 'x', $u['email'], 'disabled') . '<h3>Cambiar contraseña</h3>' . field('Contraseña actual', 'old', '', 'type="password" autocomplete="current-password"') . field('Nueva contraseña', 'new', '', 'type="password" minlength="8" autocomplete="new-password"', 'Mínimo 8 caracteres') . '<div class="wide"><button class="btn pri">Guardar</button></div></form>';
 page_end();

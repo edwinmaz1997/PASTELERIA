@@ -1,6 +1,6 @@
 <?php
 defined('APP') || exit; require_once ROOT . '/app/orders.php';
-$owner = in_array(user()['role'], ['super', 'propietario'], true);
+$owner = is_owner();
 if ($post) {
     $id = (int)p('id');
     if (p('act') === 'guardar') {

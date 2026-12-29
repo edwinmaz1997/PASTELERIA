@@ -14,11 +14,11 @@ if ($post) {
             upd('users', ['last_login' => date('Y-m-d H:i:s')], $u['id']); go('index.php');
         }
         ins('login_attempts', ['ip' => $ip, 'email' => $em, 'created_at' => date('Y-m-d H:i:s')]);
-        $err = 'Correo o contraseña incorrectos.';
+        $err = 'Usuario o contraseña incorrectos.';
     }
 }
 $name = pset('name', 'Mesa Lista');
 head('Entrar | ' . $name, pset('color', '#b3123f'), pset('color2', '#1f3d4d'));
 echo '<body class="gate"><div><span class="mark">' . (pset('logo') ? '<img src="' . h(img(pset('logo'))) . '" alt="">' : h(mb_substr($name, 0, 1))) . '</span><h1>' . h($name) . '</h1><p class="mute">Entra con tu cuenta</p><form method="post">' . csrf_field();
 if ($err) echo '<div class="notice bad" role="alert" style="margin:0">' . h($err) . '</div>';
-echo field('Correo', 'email', p('email'), 'type="email" autocomplete="username" required autofocus') . field('Contraseña', 'password', '', 'type="password" autocomplete="current-password" required') . '<button class="btn pri big">Entrar</button></form></div></body></html>';
+echo field('Usuario o correo', 'email', p('email'), 'autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required autofocus') . field('Contraseña', 'password', '', 'type="password" autocomplete="current-password" required') . '<button class="btn pri big">Entrar</button></form></div></body></html>';

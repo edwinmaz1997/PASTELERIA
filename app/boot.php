@@ -160,14 +160,38 @@ function img($n) { return $n ? 'uploads/public/' . rawurlencode($n) : ''; }
 function drop_file($n, $where = 'public') { if ($n) @unlink(ROOT . "/uploads/$where/" . basename($n)); }
 
 /* ---------- Usuarios y permisos ---------- */
-const ROLES = ['propietario' => 'Propietario', 'cajero' => 'Cajero', 'mesero' => 'Mesero', 'cocina' => 'Cocina'];
 const METHODS = ['efectivo' => 'Efectivo', 'tarjeta' => 'Tarjeta', 'transferencia' => 'Transferencia', 'otro' => 'Otro'];
 const CYCLES = ['mensual' => ['Mensual', '+1 month'], 'trimestral' => ['Trimestral', '+3 months'], 'semestral' => ['Semestral', '+6 months'], 'anual' => ['Anual', '+1 year']];
-const PERMS = [
-    'cajero' => ['mesas', 'orden', 'cocina', 'ventas', 'caja', 'clientes', 'gastos', 'cobrar', 'perfil'],
-    'mesero' => ['mesas', 'orden', 'cocina', 'perfil'],
-    'cocina' => ['cocina', 'perfil'],
+/* Funciones que el propietario puede dar a un rol: clave => [nombre, explicación, permisos internos] */
+const FUNCS = [
+    'pedidos' => ['Mesas y pedidos', 'Abrir mesas, agregar productos y enviar pedidos', ['mesas', 'orden']],
+    'cobrar' => ['Cobrar', 'Registrar pagos, descuentos y otros cargos, y anular pedidos sin cobrar', ['cobrar']],
+    'cocina' => ['Cocina', 'Pantalla de pedidos por preparar', ['cocina']],
+    'ventas' => ['Ventas', 'Historial de ventas y tickets', ['ventas']],
+    'anular' => ['Anular ventas cobradas', 'Devuelve la existencia y quita la venta', ['anular']],
+    'caja' => ['Caja', 'Abrir y cerrar caja', ['caja']],
+    'gastos' => ['Gastos', 'Registrar y ver gastos', ['gastos']],
+    'clientes' => ['Clientes', '', ['clientes']],
+    'productos' => ['Productos', 'Precios, costos, categorías y existencias', ['productos']],
+    'proveedores' => ['Proveedores', '', ['proveedores']],
+    'compras' => ['Compras', '', ['compras']],
+    'reportes' => ['Inicio y reportes', 'Ve ventas, costos y ganancias', ['inicio', 'reportes']],
+    'configuracion' => ['Mi negocio', 'Datos, colores, mesas, QR y cuenta bancaria. No incluye usuarios ni roles', ['configuracion']],
 ];
+/* Cobrar, anular y ver ventas se hacen desde la pantalla del pedido */
+function clean_funcs($l) { $l = array_values(array_intersect(array_keys(FUNCS), is_array($l) ? $l : [])); if (array_intersect(['cobrar', 'anular', 'ventas'], $l) && !in_array('pedidos', $l, true)) array_unshift($l, 'pedidos'); return $l; }
+/* Usuario para entrar: un nombre corto o un correo. Se guarda en users.email. */
+function login_name($s) {
+    $s = mb_strtolower(trim((string)$s)); if (strpos($s, '@') !== false) { if (!filter_var($s, FILTER_VALIDATE_EMAIL) || strlen($s) > 150) fail('El correo no es válido.'); return $s; }
+    if (!preg_match('/^[a-z0-9][a-z0-9._-]{2,39}$/', $s)) fail('El usuario debe tener de 3 a 40 caracteres: letras sin tilde ni ñ, números, punto o guion, sin espacios.');
+    return $s;
+}
+function login_free($s, $id = 0) {
+    if (!val('SELECT 1 FROM users WHERE email=? AND id<>?', [$s, $id])) return;
+    if (strpos($s, '@') !== false) fail('Ya existe un usuario con ese correo.');
+    for ($i = 2; val('SELECT 1 FROM users WHERE email=?', [$s . $i]); $i++); fail("El usuario \"$s\" ya está en uso. Puedes usar \"$s$i\".");
+}
+function is_owner() { $u = user(); return $u && ($u['role'] === 'super' || $u['role'] === 'propietario'); }
 function user() {
     static $u = false;
     if ($u === false) $u = empty($_SESSION['uid']) ? null : row('SELECT * FROM users WHERE id=? AND active=1', [$_SESSION['uid']]);
@@ -176,8 +200,10 @@ function user() {
 function is_super() { $u = user(); return $u && $u['role'] === 'super'; }
 function can($perm) {
     $u = user(); if (!$u) return false;
-    if ($u['role'] === 'super' || $u['role'] === 'propietario') return true;
-    return in_array($perm, PERMS[$u['role']] ?? [], true);
+    if (is_owner() || $perm === 'perfil') return true;
+    static $p = null;
+    if ($p === null) { $p = []; foreach (explode(',', (string)val('SELECT perms FROM roles WHERE id=? AND business_id=?', [(int)$u['role_id'], (int)$u['business_id']])) as $f) if (isset(FUNCS[$f])) $p = array_merge($p, FUNCS[$f][2]); }
+    return in_array($perm, $p, true);
 }
 function need($perm) { if (!can($perm)) fail('Tu usuario no tiene permiso para esto.'); }
 /* Negocio activo: el del usuario, o el que el administrador abrió con "Entrar". */

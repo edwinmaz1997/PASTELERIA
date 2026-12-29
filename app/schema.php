@@ -1,6 +1,8 @@
 <?php
 defined('APP') || exit;
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
+/* Roles con que empieza cada negocio; el propietario puede cambiarlos o borrarlos */
+const DEFAULT_ROLES = ['Mesero' => 'pedidos,cocina', 'Cajero' => 'pedidos,cobrar,ventas,caja,gastos,clientes,cocina', 'Mesero y cajero' => 'pedidos,cobrar,ventas,caja', 'Cocina' => 'cocina'];
 
 /* Crea o actualiza las tablas. Al cambiar el esquema: subir SCHEMA_VERSION y agregar el ALTER en $steps. */
 function migrate() {
@@ -14,7 +16,8 @@ function migrate() {
         ticket_width TINYINT NOT NULL DEFAULT 80, ticket_footer VARCHAR(255) NOT NULL DEFAULT '¡Gracias por su compra!', tip_percent TINYINT NOT NULL DEFAULT 10, welcome VARCHAR(255) NOT NULL DEFAULT '', bank_info TEXT NULL,
         qr_orders TINYINT NOT NULL DEFAULT 1, qr_auto TINYINT NOT NULL DEFAULT 0, qr_voucher TINYINT NOT NULL DEFAULT 1,
         price $m, cycle VARCHAR(12) NOT NULL DEFAULT 'mensual', due_date DATE NULL, status VARCHAR(12) NOT NULL DEFAULT 'activo', notes TEXT NULL, order_seq INT UNSIGNED NOT NULL DEFAULT 0, created_at DATETIME NOT NULL",
-    'users' => "$id, business_id INT UNSIGNED NULL, name VARCHAR(100) NOT NULL, email VARCHAR(150) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL, role VARCHAR(15) NOT NULL, active TINYINT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL, KEY (business_id)",
+    'users' => "$id, business_id INT UNSIGNED NULL, name VARCHAR(100) NOT NULL, email VARCHAR(150) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL, role VARCHAR(15) NOT NULL, role_id INT UNSIGNED NULL, active TINYINT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL, KEY (business_id)",
+    'roles' => "$id, $b, name VARCHAR(60) NOT NULL, perms VARCHAR(255) NOT NULL DEFAULT '', KEY (business_id)",
     'membership_payments' => "$id, $b, amount $m, method VARCHAR(15) NOT NULL, reference VARCHAR(80) NOT NULL DEFAULT '', voucher VARCHAR(60) NULL, cycle VARCHAR(12) NOT NULL, period_from DATE NULL, period_to DATE NULL, status VARCHAR(12) NOT NULL DEFAULT 'pendiente', notes VARCHAR(255) NOT NULL DEFAULT '', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, reviewed_at DATETIME NULL, KEY (business_id), KEY (status)",
     'areas' => "$id, $b, name VARCHAR(60) NOT NULL, sort INT NOT NULL DEFAULT 0, KEY (business_id)",
     'mesas' => "$id, $b, area_id INT UNSIGNED NULL, name VARCHAR(40) NOT NULL, capacity TINYINT UNSIGNED NOT NULL DEFAULT 4, shape VARCHAR(10) NOT NULL DEFAULT 'cuadrada', token CHAR(32) NOT NULL UNIQUE, active TINYINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0, KEY (business_id)",
@@ -39,8 +42,13 @@ function migrate() {
     foreach ($T as $n => $cols) db()->exec("CREATE TABLE IF NOT EXISTS `$n` ($cols) $o");
     $steps = [2 => ['ALTER TABLE orders ADD charges DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER discount'],
         3 => ['ALTER TABLE order_items ADD variant_id INT UNSIGNED NULL AFTER product_id, ADD units DECIMAL(12,2) NOT NULL DEFAULT 1 AFTER variant_id, MODIFY name VARCHAR(190) NOT NULL'],
-        4 => ['ALTER TABLE order_items ADD togo TINYINT NOT NULL DEFAULT 0 AFTER notes']];
+        4 => ['ALTER TABLE order_items ADD togo TINYINT NOT NULL DEFAULT 0 AFTER notes'],
+        5 => ['ALTER TABLE users ADD role_id INT UNSIGNED NULL AFTER role']];
     $from = (int)val("SELECT v FROM settings WHERE k='schema'");
     foreach ($steps as $v => $sqls) if ($from && $from < $v) foreach ($sqls as $s) db()->exec($s);
+    if ($from && $from < 5) { // los usuarios que ya existían pasan a los roles editables
+        foreach (DEFAULT_ROLES as $n => $f) q('INSERT INTO roles (business_id,name,perms) SELECT id,?,? FROM businesses', [$n, $f]);
+        q("UPDATE users u JOIN roles r ON r.business_id=u.business_id AND r.name=(CASE u.role WHEN 'cajero' THEN 'Cajero' WHEN 'mesero' THEN 'Mesero' WHEN 'cocina' THEN 'Cocina' END) SET u.role_id=r.id, u.role='personal'");
+    }
     pset_save('schema', SCHEMA_VERSION); val("SELECT RELEASE_LOCK('pos_migrate')");
 }

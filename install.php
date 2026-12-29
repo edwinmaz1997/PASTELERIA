@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $CFG = ['db' => $c];
         }
         $em = mb_strtolower(p('email')); $pw = (string)p('password');
-        if (!filter_var($em, FILTER_VALIDATE_EMAIL)) fail('Escribe un correo válido.');
+        $em = login_name($em);
         if (strlen($pw) < 8) fail('La contraseña debe tener al menos 8 caracteres.');
         $code = "<?php\nreturn " . var_export($CFG, true) . ";\n";
         if (!is_file($file) && !@file_put_contents($file, $code)) { $manual = $code; fail('No se pudo escribir config/config.local.php. Créalo en cPanel con el contenido de abajo y vuelve a intentar.'); }
@@ -29,4 +29,4 @@ echo '<body class="gate"><div style="width:min(520px,100%)"><h1>Instalar el sist
 if ($err) echo '<div class="notice bad" role="alert" style="margin:0">' . h($err) . '</div>';
 if ($manual) echo '<textarea rows="9" readonly>' . h($manual) . '</textarea>';
 if (!$CFG || !is_file($file)) echo '<h2>Base de datos</h2>' . field('Servidor', 'host', p('host', 'localhost'), 'required') . field('Nombre de la base', 'db', p('db'), 'required') . field('Usuario', 'user', p('user'), 'required') . field('Contraseña', 'pass', '', 'type="password" autocomplete="off"');
-echo '<h2>Tu cuenta de administrador</h2>' . field('Nombre', 'name', p('name'), 'required') . field('Correo', 'email', p('email'), 'type="email" required') . field('Contraseña', 'password', '', 'type="password" minlength="8" autocomplete="new-password" required', 'Mínimo 8 caracteres') . '<button class="btn pri big">Instalar</button></form></div></body></html>';
+echo '<h2>Tu cuenta de administrador</h2>' . field('Nombre', 'name', p('name'), 'required') . field('Usuario o correo', 'email', p('email'), 'autocapitalize="none" required') . field('Contraseña', 'password', '', 'type="password" minlength="8" autocomplete="new-password" required', 'Mínimo 8 caracteres') . '<button class="btn pri big">Instalar</button></form></div></body></html>';

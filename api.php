@@ -139,7 +139,7 @@ case 'void':
         $o = order_lock($oid); if ($o['status'] === 'anulada') fail('Este pedido ya está anulado.');
         $has = val("SELECT 1 FROM order_items WHERE order_id=? AND status NOT IN ('cancelado','por_confirmar') LIMIT 1", [$oid]) || paid_cents($oid);
         if ($has) { need('cobrar'); if (p('reason') === '') fail('Escribe el motivo.'); }
-        if ($o['status'] === 'cobrada' && !in_array(user()['role'], ['super', 'propietario'], true)) fail('Solo el propietario puede anular una venta cobrada.');
+        if ($o['status'] === 'cobrada' && !can('anular')) fail('Tu usuario no puede anular ventas cobradas.');
         void_order($o, p('reason') ?: 'Mesa liberada sin consumo');
     });
     out([]);
