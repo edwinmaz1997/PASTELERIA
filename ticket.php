@@ -1,7 +1,7 @@
 <?php
 /* Ticket térmico: cuenta completa o la de una persona (&g=) */
 require __DIR__ . '/app/boot.php'; require __DIR__ . '/app/orders.php';
-$B = business(); if (!user() || !$B) go('index.php'); need('orden');
+$B = business(); if (!user() || !$B) go('index.php'); need('orden'); order_guard(g('id'));
 $s = order_state((int)g('id')); $gid = (int)g('g'); $G = null; foreach ($s['guests'] as $x) if ((int)$x['id'] === $gid) $G = $x;
 $w = (int)$B['ticket_width'] === 58 ? 58 : 80; $o = row('SELECT o.*, u.name un FROM orders o LEFT JOIN users u ON u.id=o.user_id WHERE o.id=?', [$s['id']]);
 $items = array_filter($s['items'], function ($i) use ($G) { return $i['status'] !== 'por_confirmar' && (!$G || (int)$i['guest_id'] === (int)$G['id']); });

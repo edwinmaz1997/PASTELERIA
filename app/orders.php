@@ -12,6 +12,11 @@ function allocate($total, $w) {
     return $o;
 }
 function order_lock($id) { global $B; $o = row('SELECT * FROM orders WHERE id=? AND business_id=? FOR UPDATE', [(int)$id, $B['id']]); if (!$o) fail('No se encontró el pedido.'); return $o; }
+/* Quien no es propietario solo ve cuentas abiertas y las cerradas hoy */
+function order_guard($id) {
+    global $B; if (is_owner()) return;
+    if (val("SELECT 1 FROM orders WHERE id=? AND business_id=? AND status<>'abierta' AND COALESCE(closed_at,opened_at)<?", [(int)$id, $B['id'], date('Y-m-d 00:00:00')])) fail('Solo puedes ver las ventas de hoy.');
+}
 function order_open($id) { $o = order_lock($id); if ($o['status'] !== 'abierta') fail('Este pedido ya está cerrado.'); return $o; }
 
 function order_create($type, $mesa_id = null, $label = '') {

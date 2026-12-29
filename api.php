@@ -29,7 +29,7 @@ case 'mesas':
     out(['areas' => rows('SELECT id,name FROM areas WHERE business_id=? ORDER BY sort,id', [$bid]),
         'mesas' => array_map(function ($m) use ($ord) { $m['order'] = $ord[$m['id']] ?? null; return $m; }, rows('SELECT id,area_id,name,capacity,shape FROM mesas WHERE business_id=? AND active=1 ORDER BY sort,id', [$bid])),
         'loose' => $loose, 'calls' => $calls]);
-case 'order': need('orden'); out(['order' => order_state((int)g('id'))]);
+case 'order': need('orden'); order_guard(g('id')); out(['order' => order_state((int)g('id'))]);
 case 'open': need('orden'); out(['id' => tx(function () { return mesa_order((int)p('mesa_id')); })]);
 case 'send':
     need('orden');
@@ -134,7 +134,7 @@ case 'pay_review': /* voucher enviado por el cliente */
     });
     out(['order' => order_state($oid), 'closed' => $r]);
 case 'void':
-    need('orden');
+    need('orden'); order_guard($oid);
     tx(function () use ($oid) {
         $o = order_lock($oid); if ($o['status'] === 'anulada') fail('Este pedido ya está anulado.');
         $has = val("SELECT 1 FROM order_items WHERE order_id=? AND status NOT IN ('cancelado','por_confirmar') LIMIT 1", [$oid]) || paid_cents($oid);

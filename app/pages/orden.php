@@ -1,6 +1,6 @@
 <?php
 defined('APP') || exit; require_once ROOT . '/app/orders.php';
-$id = (int)g('id'); $o = $id ? order_state($id) : null; $type = $o ? $o['type'] : (g('tipo') === 'llevar' ? 'llevar' : 'mostrador');
+$id = (int)g('id'); order_guard($id); $o = $id ? order_state($id) : null; $type = $o ? $o['type'] : (g('tipo') === 'llevar' ? 'llevar' : 'mostrador');
 page_top($o ? ($o['mesa'] ?: 'Pedido #' . $o['number']) : ($type === 'llevar' ? 'Para llevar' : 'Venta rápida'), $o && $o['mesa_id'] ? 'mesas' : 'orden', '<a class="btn" href="' . url($o && $o['status'] !== 'abierta' && can('ventas') ? 'ventas' : 'mesas') . '">' . icon('back') . '<span>Volver</span></a>');
 $prods = rows('SELECT id,category_id cat,name,sku,price,track_stock ts,stock,image,available av FROM products WHERE business_id=? AND active=1 ORDER BY name', [$B['id']]);
 $vp = variants_by_product(); foreach ($prods as &$x) { $x['image'] = img($x['image']); $x['vars'] = $vp[$x['id']] ?? []; } unset($x);
