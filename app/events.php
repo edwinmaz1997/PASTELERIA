@@ -24,6 +24,8 @@ function event_plan($e, $total, $paid) {
 function event_late($plan) { $s = 0; foreach ($plan as $x) if ($x['date'] < date('Y-m-d')) $s += $x['due']; return $s; }
 /* Lo que corresponde cobrar ahora: lo vencido y lo de hoy, o la siguiente fecha */
 function event_next_due($plan) { $s = 0; foreach ($plan as $x) if ($x['date'] <= date('Y-m-d')) $s += $x['due']; if ($s) return $s; foreach ($plan as $x) if ($x['due']) return $x['due']; return 0; }
+/* Enlace para el cliente. El nombre es solo para que se lea bonito; lo que vale es la clave del final. */
+function event_link($e) { return base_url() . (pset('enlace_corto') ? 'cotizacion/' : 'cotizacion.php?c=') . ltrim(slug($e['title']) . '-', '-') . $e['code']; }
 function event_images($id) { return rows('SELECT id,file FROM event_images WHERE event_id=? ORDER BY id', [(int)$id]); }
 function event_of($oid) { return row('SELECT * FROM events WHERE order_id=?', [(int)$oid]); }
 

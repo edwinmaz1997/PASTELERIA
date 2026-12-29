@@ -1,6 +1,6 @@
 <?php
 defined('APP') || exit;
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 /* Roles con que empieza cada negocio; el propietario puede cambiarlos o borrarlos */
 const DEFAULT_ROLES = ['Mesero' => 'pedidos,cocina', 'Cajero' => 'pedidos,cobrar,ventas,caja,gastos,clientes,cocina', 'Mesero y cajero' => 'pedidos,cobrar,ventas,caja', 'Cocina' => 'cocina'];
 
@@ -32,7 +32,7 @@ function migrate() {
     'expenses' => "$id, $b, category VARCHAR(60) NOT NULL, description VARCHAR(255) NOT NULL DEFAULT '', amount $m, date DATE NOT NULL, method VARCHAR(15) NOT NULL DEFAULT 'efectivo', voucher VARCHAR(60) NULL, cash_session_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,date), KEY (cash_session_id)",
     'cash_sessions' => "$id, $b, user_id INT UNSIGNED NOT NULL, opening $m, opened_at DATETIME NOT NULL, closed_at DATETIME NULL, closed_by INT UNSIGNED NULL, expected DECIMAL(12,2) NULL, counted DECIMAL(12,2) NULL, notes VARCHAR(255) NOT NULL DEFAULT '', KEY (business_id,closed_at)",
     'orders' => "$id, $b, number INT UNSIGNED NOT NULL, type VARCHAR(10) NOT NULL DEFAULT 'mesa', mesa_id INT UNSIGNED NULL, label VARCHAR(80) NOT NULL DEFAULT '', customer_id INT UNSIGNED NULL, split TINYINT NULL, user_id INT UNSIGNED NULL, status VARCHAR(10) NOT NULL DEFAULT 'abierta', subtotal $m, discount $m, charges $m, tip $m, total $m, void_reason VARCHAR(255) NOT NULL DEFAULT '', opened_at DATETIME NOT NULL, closed_at DATETIME NULL, KEY (business_id,status), KEY (business_id,closed_at), KEY (mesa_id,status)",
-    'events' => "$id, $b, order_id INT UNSIGNED NOT NULL UNIQUE, title VARCHAR(80) NOT NULL, date DATE NOT NULL, time TIME NULL, mode VARCHAR(10) NOT NULL DEFAULT 'recoger', phone VARCHAR(40) NOT NULL DEFAULT '', address VARCHAR(255) NOT NULL DEFAULT '', people INT UNSIGNED NULL, notes VARCHAR(1200) NOT NULL DEFAULT '', photo VARCHAR(60) NULL, token CHAR(32) NOT NULL DEFAULT '', valid_until DATE NULL, terms VARCHAR(1000) NOT NULL DEFAULT '', accepted_at DATETIME NULL, accepted_total DECIMAL(12,2) NULL, remind_days TINYINT NOT NULL DEFAULT 1, status VARCHAR(12) NOT NULL DEFAULT 'pendiente', notified TEXT NOT NULL, delivered_at DATETIME NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,status,date), KEY (business_id,date), KEY (token)",
+    'events' => "$id, $b, order_id INT UNSIGNED NOT NULL UNIQUE, title VARCHAR(80) NOT NULL, date DATE NOT NULL, time TIME NULL, mode VARCHAR(10) NOT NULL DEFAULT 'recoger', phone VARCHAR(40) NOT NULL DEFAULT '', address VARCHAR(255) NOT NULL DEFAULT '', people INT UNSIGNED NULL, notes VARCHAR(1200) NOT NULL DEFAULT '', photo VARCHAR(60) NULL, token CHAR(32) NOT NULL DEFAULT '', code VARCHAR(12) NULL, valid_until DATE NULL, terms VARCHAR(1000) NOT NULL DEFAULT '', accepted_at DATETIME NULL, accepted_total DECIMAL(12,2) NULL, remind_days TINYINT NOT NULL DEFAULT 1, status VARCHAR(12) NOT NULL DEFAULT 'pendiente', notified TEXT NOT NULL, delivered_at DATETIME NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,status,date), KEY (business_id,date), KEY (token), UNIQUE KEY (code)",
     'event_images' => "$id, $b, event_id INT UNSIGNED NOT NULL, file VARCHAR(60) NOT NULL, KEY (event_id), KEY (file)",
     'event_msgs' => "$id, $b, event_id INT UNSIGNED NOT NULL, who VARCHAR(8) NOT NULL, body VARCHAR(1000) NOT NULL, user_id INT UNSIGNED NULL, seen TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY (event_id), KEY (business_id,who,seen)",
     'event_dues' => "$id, $b, event_id INT UNSIGNED NOT NULL, date DATE NOT NULL, amount $m, KEY (event_id), KEY (business_id)",
@@ -65,6 +65,8 @@ function migrate() {
         db()->exec("ALTER TABLE events MODIFY notes VARCHAR(1200) NOT NULL DEFAULT ''"); q("UPDATE events SET notes=TRIM(CONCAT(prep,IF(notes<>'','\n',''),notes)) WHERE prep<>''"); db()->exec('ALTER TABLE events DROP prep');
         q("UPDATE order_items i JOIN events e ON e.order_id=i.order_id SET i.status=IF(e.status='entregado','entregado','programado') WHERE e.status IN ('programado','entregado') AND i.status IN ('pendiente','preparando','listo','entregado')");
     }
+    if ($from && $from < 14 && !val("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='events' AND column_name='code'")) db()->exec('ALTER TABLE events ADD code VARCHAR(12) NULL AFTER token, ADD UNIQUE KEY (code)');
+    foreach (rows('SELECT id FROM events WHERE code IS NULL') as $x) q('UPDATE events SET code=? WHERE id=?', [short_code(), $x['id']]);
     foreach (rows("SELECT id FROM events WHERE token=''") as $x) q('UPDATE events SET token=? WHERE id=?', [token(), $x['id']]);
     if ($from && $from < 5) { // los usuarios que ya existían pasan a los roles editables
         foreach (DEFAULT_ROLES as $n => $f) q('INSERT INTO roles (business_id,name,perms) SELECT id,?,? FROM businesses', [$n, $f]);

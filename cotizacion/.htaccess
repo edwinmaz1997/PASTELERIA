@@ -1,0 +1,6 @@
+# cotizacion/boda-de-ana-k7xm2pqr9t
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^([a-z0-9-]+)/?$ index.php?c=$1 [L,QSA]
+</IfModule>

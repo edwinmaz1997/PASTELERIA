@@ -89,6 +89,9 @@ function qty($v) { return rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0')
 function dt($s) { return $s ? date('d/m/Y H:i', strtotime($s)) : ''; }
 function d($s) { return $s ? date('d/m/Y', strtotime($s)) : ''; }
 function vdate($s, $def = null) { $x = DateTime::createFromFormat('!Y-m-d', (string)$s); return $x && $x->format('Y-m-d') === $s ? $s : ($def ?? date('Y-m-d')); }
+/* Clave corta para enlaces: sin letras que se confundan (0 o, 1 i l). 31^10 combinaciones. */
+function short_code($n = 10) { $a = '23456789abcdefghjkmnpqrstuvwxyz'; $s = ''; while ($n--) $s .= $a[random_int(0, 30)]; return $s; }
+function slug($s, $n = 40) { $s = strtr(mb_strtolower((string)$s), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']); $s = trim(preg_replace('/[^a-z0-9]+/', '-', $s), '-'); if (strlen($s) > $n) { $s = substr($s, 0, $n + 1); $s = strrpos($s, '-') ? substr($s, 0, strrpos($s, '-')) : substr($s, 0, $n); } return $s; }
 function token($n = 16) { return bin2hex(random_bytes($n)); }
 function hexcolor($s, $def) { return preg_match('/^#[0-9a-fA-F]{6}$/', (string)$s) ? strtolower($s) : $def; }
 function lum($hex) { $l = 0; foreach ([[1, .2126], [3, .7152], [5, .0722]] as $x) { $c = hexdec(substr($hex, $x[0], 2)) / 255; $l += $x[1] * ($c <= .03928 ? $c / 12.92 : pow(($c + .055) / 1.055, 2.4)); } return $l; }
@@ -174,7 +177,7 @@ function upload_many($field, $where, $max, $limit) {
     } catch (UserError $e) { foreach ($r as $n) drop_file($n, $where); throw $e; }
     return $r;
 }
-function img($n) { return $n ? 'uploads/public/' . rawurlencode($n) : ''; }
+function img($n) { return $n ? (defined('ABS') ? ABS : '') . 'uploads/public/' . rawurlencode($n) : ''; }
 function drop_file($n, $where = 'public') { if ($n) @unlink(ROOT . "/uploads/$where/" . basename($n)); }
 
 /* ---------- Usuarios y permisos ---------- */
