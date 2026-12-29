@@ -14,6 +14,7 @@ function manual_sections($has, $owner) {
         ['Moverte por el menú', 'Solo ves las opciones que tu rol tiene permitidas.', ['En **computadora**, el menú está a la izquierda.', 'En **celular**, las opciones principales están abajo. Si tienes más, toca **Más** para verlas todas.', 'Si en una pantalla hay muchas opciones, toca **Ver más** para abrir la lista completa.']],
         ['Buscar y filtrar', 'Los buscadores funcionan solos: la lista cambia mientras escribes.', ['Escribe parte del nombre. No hace falta tocar Enter.', 'Toca **Filtrar** para reducir la lista.', 'Al final de las listas largas están los números de página.']],
         ['Instalarlo como aplicación', 'Lo abres desde un ícono, a pantalla completa.', ['**Android:** abre el menú del navegador (tres puntos) y toca **Agregar a pantalla principal** o **Instalar app**.', '**iPhone:** en Safari toca **Compartir** y luego **Agregar a inicio**.']],
+        $owner ? ['Ordenar tu menú', 'Pon primero lo que más usas.', ['Abre **Mi cuenta** y toca **Ordenar menú**. En el celular también está en **Más**.', 'Arrastra cada opción desde las rayas, o usa las flechas.', 'Las primeras 4 son las que ves **abajo en el celular**.', 'Toca **Guardar orden**.'], ['Solo cambia tu menú, no el del personal.', 'Con **Volver al orden original** lo dejas como estaba.']] : null,
         ['Mi cuenta y contraseña', 'Cambia tu nombre o tu contraseña cuando quieras.', ['Abre **Mi cuenta**.', 'Para la contraseña, escribe la actual y la nueva, de al menos 8 caracteres.', 'Toca **Guardar**.'], ['Al cambiar la contraseña se cierran tus sesiones en otros dispositivos.']],
     ]);
 
@@ -59,8 +60,8 @@ function manual_sections($has, $owner) {
         ['Imprimir el ticket', '', ['Al terminar de cobrar, toca **Ticket**.', $w('ventas', 'Para reimprimirlo, abre **Ventas**, toca la venta y luego **Ticket**.')]],
     ]);
 
-    if ($has('libre')) $add('libre', 'Venta libre', 'edit', url('libre'), 'Para vender algo que no está en tus productos, como un pastel personalizado o un evento.', [
-        ['Registrar una venta libre', '', ['Abre **Venta libre** en el menú, o toca ese botón en **Vender**.', 'Si quieres, escribe el cliente o evento.', 'En cada línea escribe qué se vende, la cantidad, el precio y el costo.', 'Usa **Agregar línea** si hay más de una cosa.', 'Toca **Agregar al pedido** y luego ' . ($has('cobrar') ? '**Cobrar**.' : '**Enviar pedido**.')], ['No se agrega a los productos ni mueve inventario.', 'Sin costo, todo el precio cuenta como ganancia.', 'Si ya registraste esos ingredientes como gasto, no los pongas otra vez como costo.', 'Puedes mezclarla con productos normales en la misma cuenta.']],
+    if ($has('libre')) $add('libre', 'Venta libre', 'edit', url('orden'), 'Para vender algo que no está en tus productos, como un pastel personalizado o un evento.', [
+        ['Registrar una venta libre', '', ['Abre **Vender** y toca **Venta libre**, arriba, junto a **Para llevar**.', 'Si quieres, escribe el cliente o evento.', 'En cada línea escribe qué se vende, la cantidad, el precio y el costo.', 'Usa **Agregar línea** si hay más de una cosa.', 'Toca **Agregar al pedido** y luego ' . ($has('cobrar') ? '**Cobrar**.' : '**Enviar pedido**.')], ['No se agrega a los productos ni mueve inventario.', 'Sin costo, todo el precio cuenta como ganancia.', 'Si ya registraste esos ingredientes como gasto, no los pongas otra vez como costo.', 'Puedes mezclarla con productos normales en la misma cuenta.']],
     ]);
 
     if ($owner) $add('eventos', 'Eventos', 'cal', url('eventos'), 'Pedidos para una fecha: bodas, cumpleaños, pasteles por encargo. Solo los ve el propietario.', [

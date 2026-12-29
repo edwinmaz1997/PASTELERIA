@@ -1,6 +1,7 @@
 <?php
 defined('APP') || exit;
 const ICONS = [
+ 'grip' => '<path d="M5 8h14M5 12h14M5 16h14"/>', 'up' => '<path d="M6 14.5l6-6 6 6"/>',
  'home' => '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>', 'mesa' => '<path d="M3 9h18M5 9l1.5 11M19 9l-1.5 11M4 5h16v4H4z"/>', 'cart' => '<path d="M3 4h2.5l2.3 11h10.4L20.5 7H6.3"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
  'chef' => '<path d="M7 14v6h10v-6M7 14a4 4 0 1 1 1.4-7.7 4 4 0 0 1 7.2 0A4 4 0 1 1 17 14zM7 17h10"/>', 'receipt' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>', 'cash' => '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v0M17.5 14.5v0"/>',
  'box' => '<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>', 'users' => '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.5-3.4 2.8-5 6-5s5.500 1.600 6 5M15.500 5.600a3.200 3.200 0 0 1 0 5.800M17.500 14.400c2 .7 3.200 2.200 3.500 4.600"/>',
@@ -23,15 +24,20 @@ function head($title, $c, $c2, $extra = '') {
 function nav_items() {
     global $B;
     if (!$B) return ['admin' => ['Resumen', 'chart'], 'negocios' => ['Negocios', 'store'], 'pagos' => ['Pagos', 'card'], 'plataforma' => ['Ajustes', 'gear']];
-    $all = ['orden' => ['Vender', 'cart'], 'mesas' => ['Mesas', 'mesa'], 'inicio' => ['Inicio', 'home'], 'cocina' => ['Cocina', 'chef'], 'libre' => ['Venta libre', 'edit'], 'eventos' => ['Eventos', 'cal'], 'ventas' => ['Ventas', 'receipt'], 'caja' => ['Caja', 'cash'], 'productos' => ['Productos', 'box'], 'clientes' => ['Clientes', 'users'], 'proveedores' => ['Proveedores', 'truck'], 'compras' => ['Compras', 'bag'], 'gastos' => ['Gastos', 'out'], 'reportes' => ['Reportes', 'chart'], 'configuracion' => ['Mi negocio', 'gear'], 'membresia' => ['Membresía', 'card']];
-    return array_filter($all, function ($k) { return can($k); }, ARRAY_FILTER_USE_KEY);
+    $all = ['orden' => ['Vender', 'cart'], 'mesas' => ['Mesas', 'mesa'], 'inicio' => ['Inicio', 'home'], 'cocina' => ['Cocina', 'chef'], 'eventos' => ['Eventos', 'cal'], 'ventas' => ['Ventas', 'receipt'], 'caja' => ['Caja', 'cash'], 'productos' => ['Productos', 'box'], 'clientes' => ['Clientes', 'users'], 'proveedores' => ['Proveedores', 'truck'], 'compras' => ['Compras', 'bag'], 'gastos' => ['Gastos', 'out'], 'reportes' => ['Reportes', 'chart'], 'configuracion' => ['Mi negocio', 'gear'], 'membresia' => ['Membresía', 'card']];
+    $all = array_filter($all, function ($k) { return can($k); }, ARRAY_FILTER_USE_KEY); $o = [];
+    foreach (nav_saved() as $k) if (isset($all[$k])) $o[$k] = $all[$k];
+    return $o + $all; // lo que se agregue después al sistema queda al final
 }
+/* Orden que el propietario eligió para su menú; las primeras 4 van abajo en el celular */
+function nav_saved() { $n = is_owner() ? (string)(user()['nav'] ?? '') : ''; return $n === '' ? [] : explode(',', $n); }
+function nav_bottom($keys) { return count($keys) <= 5 ? $keys : (nav_saved() ? array_slice($keys, 0, 4) : array_slice(array_values(array_intersect(['orden', 'mesas', 'cocina', 'ventas'], $keys)), 0, 4)); }
 function page_top($title, $cur, $actions = '', $class = '') {
     global $B; $u = user(); $c = $B['color'] ?? pset('color', '#b3123f'); $c2 = $B['color2'] ?? pset('color2', '#1f3d4d');
     $name = $B['name'] ?? pset('name', 'Mesa Lista'); $logo = $B ? $B['logo'] : pset('logo');
     head("$title | $name", $c, $c2, $B ? '<link rel="manifest" href="manifest.php" crossorigin="use-credentials">' : '');
     $nav = nav_items(); $keys = array_keys($nav); $bottom = array_slice($keys, 0, count($keys) > 5 ? 4 : 5);
-    if ($B && count($keys) > 5) $bottom = array_slice(array_values(array_intersect(['orden', 'mesas', 'cocina', 'ventas'], $keys)), 0, 4);
+    if ($B) $bottom = nav_bottom($keys);
     $link = function ($k, $cls = '') use ($nav, $cur) { return '<a class="' . $cls . ($k === $cur ? ' on' : '') . '" href="' . url($k) . '"' . ($k === $cur ? ' aria-current="page"' : '') . '>' . icon($nav[$k][1]) . '<span>' . $nav[$k][0] . '</span></a>'; };
     $mark = $logo ? '<img src="' . h(img($logo)) . '" alt="">' : '<b>' . h(mb_strtoupper(mb_substr($name, 0, 1))) . '</b>';
     echo '<body class="shell ' . $class . '">' . sprite();
@@ -58,6 +64,7 @@ function page_end($js = []) {
     echo '</nav><dialog id="mas" class="sheet"><div class="sheet-h"><h2>Menú</h2><button type="button" class="ib" data-close aria-label="Cerrar">' . icon('x') . '</button></div><div class="grid-nav">'; foreach ($keys as $k) echo $link($k);
     if (is_super() && $B) echo '<a href="' . url('admin', ['salir_negocio' => 1]) . '">' . icon('back') . '<span>Admin</span></a>';
     if ($B) echo '<a href="' . url('manual') . '">' . icon('ask') . '<span>Manual</span></a>';
+    if ($B && is_owner()) echo '<a href="' . url('ordenar') . '">' . icon('swap') . '<span>Ordenar menú</span></a>';
     echo '<a href="' . url('perfil') . '">' . icon('users') . '<span>Mi cuenta</span></a>' . $exit . '</div></dialog>';
     echo '<script nonce="' . NONCE . '">window.CUR=' . js($B['currency'] ?? pset('currency', 'Q')) . '</script><script src="' . asset('app.js') . '"></script>';
     foreach ($js as $j) echo '<script src="' . asset($j) . '"></script>';

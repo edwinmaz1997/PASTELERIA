@@ -1,0 +1,10 @@
+/* Ordenar el menú: arrastrar desde las rayas o con las flechas. La barra de abajo del celular cambia al momento. */
+(()=>{const l=$('#ol'),its=()=>$$('.ordi',l),h=(t,c)=>{const d=document.createElement('div');d.className='ordh '+c;d.textContent=t;return d},A=h('Abajo en el celular','a'),M=h('Dentro de Más','m');
+const ui=()=>{A.remove();M.remove();const I=its();l.prepend(A);if(I[4])I[4].before(M);I.forEach((x,i)=>{x.classList.toggle('ab',i<4);$('[data-mv="-1"]',x).disabled=!i;$('[data-mv="1"]',x).disabled=i===I.length-1});$('#of [name=nav]').value=I.map(x=>x.dataset.k).join();
+  const t=$('.tabs'),mas=$('[data-open=mas]',t);if(mas){$$('a',t).forEach(a=>a.remove());I.slice(0,4).forEach(x=>{const a=document.createElement('a');a.href='index.php?p='+x.dataset.k;a.innerHTML=x.children[1].outerHTML+'<span>'+$('b',x).innerHTML+'</span>';mas.before(a)})}};
+l.addEventListener('click',e=>{const b=e.target.closest('[data-mv]');if(!b)return;const x=b.closest('.ordi'),I=its(),i=I.indexOf(x),n=I[i+ +b.dataset.mv];if(!n)return;+b.dataset.mv<0?n.before(x):n.after(x);ui();(b.disabled?$('[data-mv]:not(:disabled)',x):b).focus()});
+let d=null,y=0,raf=0;const place=()=>{const I=its().filter(x=>x!==d),n=I.find(x=>{const r=x.getBoundingClientRect();return y<r.top+r.height/2}),nx=n||null,cur=(()=>{let s=d.nextElementSibling;while(s&&!s.classList.contains('ordi'))s=s.nextElementSibling;return s})();if(cur!==nx){n?n.before(d):l.append(d);ui()}};
+/* Al llegar al borde de la pantalla, la lista se desplaza sola */
+const tick=()=>{if(!d)return;const b=innerWidth<=860?150:60,v=y<90?-9:y>innerHeight-b?9:0;if(v){scrollBy(0,v);place()}raf=requestAnimationFrame(tick)};
+l.addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g||e.button)return;e.preventDefault();d=g.closest('.ordi');y=e.clientY;d.classList.add('drag');tick()});
+addEventListener('pointermove',e=>{if(d){y=e.clientY;place()}});const end=()=>{if(!d)return;d.classList.remove('drag');d=null;cancelAnimationFrame(raf)};addEventListener('pointerup',end);addEventListener('pointercancel',end);ui()})();
