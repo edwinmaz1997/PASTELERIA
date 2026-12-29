@@ -67,12 +67,20 @@ case 'confirm': /* aceptar o rechazar lo que pidieron por QR */
     out(['order' => order_state($oid), 'closed' => $r]);
 case 'item_cancel':
     need('orden');
-    tx(function () use ($oid) {
+    $r = tx(function () use ($oid) {
         $o = order_open($oid); $i = order_item($o, p('item_id'));
         if (!in_array($i['status'], ['por_confirmar', 'pendiente'], true) && !can('cobrar')) fail('Ya se preparó. Pide a caja que lo quite.');
-        cancel_item($o, $i, p('qty') !== '' ? num(p('qty'), 0.01) : null); recalc($oid); close_if_paid($o);
+        cancel_item($o, $i, p('qty') !== '' ? num(p('qty'), 0.01) : null); if (discard_if_empty($o)) return true; recalc($oid); close_if_paid($o); return false;
     });
-    out(['order' => order_state($oid)]);
+    out(['order' => order_state($oid), 'discarded' => $r]);
+case 'discard': /* venta para llevar que el cliente ya no quiso, antes de cobrar */
+    need('orden');
+    tx(function () use ($oid) {
+        $o = order_open($oid); if ($o['mesa_id']) fail('Este pedido es de una mesa. Usa Liberar mesa.'); if (paid_cents($oid)) fail('Esta venta ya tiene pagos. Usa Anular pedido.');
+        foreach (rows("SELECT * FROM order_items WHERE order_id=? AND status<>'cancelado'", [$oid]) as $i) { if (!in_array($i['status'], ['por_confirmar', 'pendiente'], true) && !can('cobrar')) fail('Ya se preparó. Pide a caja que la descarte.'); cancel_item($o, $i); }
+        if (!discard_if_empty($o)) fail('No se pudo descartar la venta.');
+    });
+    out(['order' => order_state($oid), 'discarded' => true]);
 case 'item_assign':
     need('orden');
     tx(function () use ($oid) { $o = order_open($oid); $i = order_item($o, p('item_id')); assign_item($o, $i, isset($_POST['guest_id']) ? (int)p('guest_id') : (int)$i['guest_id'], p('qty') !== '' ? num(p('qty'), 0.01) : null, isset($_POST['togo']) ? p('togo') === '1' : null); });

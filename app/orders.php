@@ -191,6 +191,11 @@ function pay_order($o, $d) {
     $id = ins('payments', ['business_id' => $B['id'], 'order_id' => $o['id'], 'guest_id' => $g ?: null, 'cash_session_id' => $cs['id'] ?? null, 'amount' => dec($amt), 'tip' => dec($tip), 'received' => $rec === null ? null : dec($rec), 'method' => $m, 'reference' => cut($d['reference'] ?? '', 80), 'voucher' => $d['voucher'] ?? null, 'status' => $status, 'user_id' => user()['id'] ?? null, 'created_at' => date('Y-m-d H:i:s')]);
     return ['payment_id' => $id, 'change' => $rec === null ? 0 : ($rec - $amt - $tip) / 100, 'closed' => $status === 'confirmado' && close_if_paid($o)];
 }
+/* Un pedido sin mesa que quedó sin productos ni pagos deja de existir para el personal. Solo se ve en Reportes, Anuladas. */
+function discard_if_empty($o) {
+    if ($o['mesa_id'] || val("SELECT 1 FROM order_items WHERE order_id=? AND status<>'cancelado' LIMIT 1", [$o['id']]) || val("SELECT 1 FROM payments WHERE order_id=? AND status IN ('confirmado','pendiente') LIMIT 1", [$o['id']])) return false;
+    q("UPDATE orders SET status='descartada', subtotal=0, discount=0, charges=0, total=(SELECT COALESCE(SUM(qty*price),0) FROM order_items WHERE order_id=?), void_reason='Descartada antes de cobrar', closed_at=NOW() WHERE id=?", [$o['id'], $o['id']]); close_calls($o); return true;
+}
 function void_order($o, $reason) {
     foreach (rows("SELECT * FROM order_items WHERE order_id=? AND status<>'cancelado'", [$o['id']]) as $i) {
         if ($i['stocked']) stock_move($i['product_id'], round($i['qty'] * $i['units'], 2), 'devolucion', 'Anulación #' . $o['number'], false);
