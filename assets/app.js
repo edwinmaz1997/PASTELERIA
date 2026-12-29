@@ -60,3 +60,14 @@ function pages(box){const per=+box.dataset.pages,rows=[...box.children],tot=rows
     nav.innerHTML=`<small>${(n-1)*per+1} a ${Math.min(tot,n*per)} de ${tot}</small><div>${n>1?`<button type="button" data-k="${n-1}" aria-label="Anterior">${ic('back')}</button>`:''}${h}${n<last?`<button type="button" data-k="${n+1}" aria-label="Siguiente">${ic('next')}</button>`:''}</div>`};
   nav.onclick=e=>{const b=e.target.closest('[data-k]');if(b){n=+b.dataset.k;ui()}};ui()}
 $$('[data-pages]').forEach(pages);fitChips();let _fw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==_fw){_fw=innerWidth;fitChips()}});if(document.fonts)document.fonts.ready.then(()=>fitChips());
+/* Buscador automático: al escribir, y al tocar filtros, categorías o páginas, se actualiza solo la lista */
+(()=>{const bar=$('main>.bar');if(!bar)return;const inp=$('input[type=search]',bar),P='.chips.fit,.list,.blank,.pager';let t,ctl;
+  const after=root=>{const b=$('main>.bar',root),o=[];for(let e=b&&b.nextElementSibling;e;e=e.nextElementSibling)if(e.matches(P))o.push(e);return o};
+  async function go(url,typing){if(ctl)ctl.abort();ctl=new AbortController();const c=ctl;bar.classList.add('busy');let d;
+    try{const r=await fetch(url,{signal:c.signal,credentials:'same-origin'});if(!r.ok||r.redirected)throw 0;d=new DOMParser().parseFromString(await r.text(),'text/html');if(!$('main>.bar',d))throw 0}catch(e){if(e&&e.name==='AbortError')return;location.href=url;return}
+    if(c!==ctl)return;const nb=$('main>.bar',d);$$('dialog[open]',bar).forEach(x=>x.close());after(document).forEach(e=>e.remove());let at=bar;after(d).forEach(e=>{const n=document.adoptNode(e);at.after(n);at=n});
+    $$('.fil,dialog,input[type=hidden]',bar).forEach(e=>e.remove());$$('.fil,dialog,input[type=hidden]',nb).forEach(e=>bar.append(document.adoptNode(e)));if(!typing)inp.value=$('input[type=search]',nb).value;
+    history.replaceState(null,'',url);bar.classList.remove('busy');$$('main>[data-pages]').forEach(pages);fitChips()}
+  const url=()=>{const q=new URLSearchParams(new FormData(bar));if(!q.get('s'))q.delete('s');return 'index.php?'+q};
+  inp.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>go(url(),1),300)});bar.addEventListener('submit',e=>{e.preventDefault();clearTimeout(t);go(url(),1);inp.blur()});
+  document.addEventListener('click',e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;const a=e.target.closest('main>.chips.fit a,main>.pager a,main>.bar dialog a');if(!a)return;e.preventDefault();const pg=a.closest('.pager');go(a.getAttribute('href')).then(()=>{if(pg)scrollTo(0,Math.max(0,bar.offsetTop-70))})})})();

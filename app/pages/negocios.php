@@ -27,7 +27,7 @@ function reset_business($id, $o) {
         if ($o['gastos']) { $f = array_merge($f, array_column(rows('SELECT voucher FROM expenses WHERE business_id=? AND voucher IS NOT NULL', [$id]), 'voucher')); q('DELETE FROM expenses WHERE business_id=?', [$id]); } else q('UPDATE expenses SET cash_session_id=NULL WHERE business_id=?', [$id]);
         if ($o['compras']) { $f = array_merge($f, array_column(rows('SELECT voucher FROM purchases WHERE business_id=? AND voucher IS NOT NULL', [$id]), 'voucher')); q('DELETE x FROM purchase_items x JOIN purchases p ON p.id=x.purchase_id WHERE p.business_id=?', [$id]); q('DELETE FROM purchases WHERE business_id=?', [$id]); }
         if ($o['clientes']) q('DELETE FROM customers WHERE business_id=?', [$id]);
-        if ($o['proveedores']) { q('UPDATE purchases SET supplier_id=NULL WHERE business_id=?', [$id]); q('DELETE FROM suppliers WHERE business_id=?', [$id]); }
+        if ($o['proveedores']) { q('UPDATE purchases SET supplier_id=NULL WHERE business_id=?', [$id]); q('UPDATE products SET supplier_id=NULL WHERE business_id=?', [$id]); q('DELETE FROM suppliers WHERE business_id=?', [$id]); }
         q("INSERT INTO stock_moves (business_id,product_id,qty,stock_after,reason,ref,user_id,created_at) SELECT business_id,id,stock,stock,'inicial','Reinicio de datos',?,NOW() FROM products WHERE business_id=? AND track_stock=1 AND stock<>0", [user()['id'], $id]);
         q('UPDATE businesses SET order_seq=0 WHERE id=?', [$id]); return $f;
     });

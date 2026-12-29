@@ -1,6 +1,6 @@
 <?php
 defined('APP') || exit;
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 /* Roles con que empieza cada negocio; el propietario puede cambiarlos o borrarlos */
 const DEFAULT_ROLES = ['Mesero' => 'pedidos,cocina', 'Cajero' => 'pedidos,cobrar,ventas,caja,gastos,clientes,cocina', 'Mesero y cajero' => 'pedidos,cobrar,ventas,caja', 'Cocina' => 'cocina'];
 
@@ -22,7 +22,7 @@ function migrate() {
     'areas' => "$id, $b, name VARCHAR(60) NOT NULL, sort INT NOT NULL DEFAULT 0, KEY (business_id)",
     'mesas' => "$id, $b, area_id INT UNSIGNED NULL, name VARCHAR(40) NOT NULL, capacity TINYINT UNSIGNED NOT NULL DEFAULT 4, shape VARCHAR(10) NOT NULL DEFAULT 'cuadrada', token CHAR(32) NOT NULL UNIQUE, active TINYINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0, KEY (business_id)",
     'categories' => "$id, $b, name VARCHAR(60) NOT NULL, icon VARCHAR(16) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0, KEY (business_id)",
-    'products' => "$id, $b, category_id INT UNSIGNED NULL, type VARCHAR(10) NOT NULL DEFAULT 'estandar', name VARCHAR(120) NOT NULL, description VARCHAR(500) NOT NULL DEFAULT '', sku VARCHAR(50) NOT NULL DEFAULT '', price $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, track_stock TINYINT NOT NULL DEFAULT 0, stock $m, min_stock $m, image VARCHAR(60) NULL, in_menu TINYINT NOT NULL DEFAULT 1, kitchen TINYINT NOT NULL DEFAULT 0, available TINYINT NOT NULL DEFAULT 1, active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL, KEY (business_id,active)",
+    'products' => "$id, $b, category_id INT UNSIGNED NULL, supplier_id INT UNSIGNED NULL, type VARCHAR(10) NOT NULL DEFAULT 'estandar', name VARCHAR(120) NOT NULL, description VARCHAR(500) NOT NULL DEFAULT '', sku VARCHAR(50) NOT NULL DEFAULT '', price $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, track_stock TINYINT NOT NULL DEFAULT 0, stock $m, min_stock $m, image VARCHAR(60) NULL, in_menu TINYINT NOT NULL DEFAULT 1, kitchen TINYINT NOT NULL DEFAULT 0, available TINYINT NOT NULL DEFAULT 1, active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL, KEY (business_id,active)",
     'product_variants' => "$id, $b, product_id INT UNSIGNED NOT NULL, name VARCHAR(60) NOT NULL, price $m, cost DECIMAL(12,4) NULL, units DECIMAL(12,2) NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0, active TINYINT NOT NULL DEFAULT 1, KEY (business_id,active), KEY (product_id)",
     'stock_moves' => "$id, $b, product_id INT UNSIGNED NOT NULL, qty $m, stock_after $m, reason VARCHAR(15) NOT NULL, ref VARCHAR(80) NOT NULL DEFAULT '', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,product_id)",
     'customers' => "$id, $b, name VARCHAR(120) NOT NULL, nit VARCHAR(30) NOT NULL DEFAULT '', phone VARCHAR(40) NOT NULL DEFAULT '', email VARCHAR(150) NOT NULL DEFAULT '', address VARCHAR(255) NOT NULL DEFAULT '', notes VARCHAR(255) NOT NULL DEFAULT '', active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL, KEY (business_id)",
@@ -47,7 +47,8 @@ function migrate() {
         3 => ['ALTER TABLE order_items ADD variant_id INT UNSIGNED NULL AFTER product_id, ADD units DECIMAL(12,2) NOT NULL DEFAULT 1 AFTER variant_id, MODIFY name VARCHAR(190) NOT NULL'],
         4 => ['ALTER TABLE order_items ADD togo TINYINT NOT NULL DEFAULT 0 AFTER notes'],
         5 => ['ALTER TABLE users ADD role_id INT UNSIGNED NULL AFTER role'],
-        6 => ['ALTER TABLE orders ADD split TINYINT NULL AFTER customer_id']];
+        6 => ['ALTER TABLE orders ADD split TINYINT NULL AFTER customer_id'],
+        9 => ['ALTER TABLE products ADD supplier_id INT UNSIGNED NULL AFTER category_id']];
     $from = (int)val("SELECT v FROM settings WHERE k='schema'");
     foreach ($steps as $v => $sqls) if ($from && $from < $v) foreach ($sqls as $s) db()->exec($s);
     if ($from && $from < 5) { // los usuarios que ya existían pasan a los roles editables

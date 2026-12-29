@@ -86,7 +86,7 @@ function act_btn($act, $id, $label, $ic, $confirm = '', $cls = '', $extra = '') 
 }
 function pill($t, $c = '') { return '<span class="pill ' . $c . '">' . h($t) . '</span>'; }
 function blank($title, $text, $btn = '') { return '<div class="blank"><h2>' . h($title) . '</h2><p>' . h($text) . '</p>' . $btn . '</div>'; }
-function searchbar($ph, $extra = '') { $hid = ''; foreach (['c', 'f', 'st', 'de', 'a', 'r'] as $k) if (g($k) !== '') $hid .= '<input type="hidden" name="' . $k . '" value="' . h(g($k)) . '">'; return '<form class="bar" method="get"><input type="hidden" name="p" value="' . h(g('p')) . '">' . $hid . '<label class="srch">' . icon('search') . '<input type="search" name="s" value="' . h(g('s')) . '" placeholder="' . h($ph) . '" aria-label="' . h($ph) . '"></label>' . $extra . '</form>'; }
+function searchbar($ph, $extra = '') { $hid = ''; foreach (['c', 'f', 'st', 'de', 'a', 'r', 'pv'] as $k) if (g($k) !== '') $hid .= '<input type="hidden" name="' . $k . '" value="' . h(g($k)) . '">'; return '<form class="bar" method="get"><input type="hidden" name="p" value="' . h(g('p')) . '">' . $hid . '<label class="srch">' . icon('search') . '<input type="search" name="s" value="' . h(g('s')) . '" placeholder="' . h($ph) . '" aria-label="' . h($ph) . '"></label>' . $extra . '</form>'; }
 /* Opciones en una fila: las que no caben pasan solas a "Ver más". $items: clave => texto o [texto, icono]. Poner primero las importantes. */
 function chip_nav($items, $cur, $url, $title, $style = 'margin-bottom:14px') {
     $o = '<div class="chips fit noprint" data-title="' . h($title) . '" style="' . $style . '">';
@@ -94,15 +94,15 @@ function chip_nav($items, $cur, $url, $title, $style = 'margin-bottom:14px') {
     return $o . '</div>';
 }
 /* Botón que muestra el filtro activo y abre sus opciones */
-function filter_btn($name, $opts, $title) {
+function filter_btn($name, $opts, $title, $ic = 'filter') {
     static $n = 0; $n++; $cur = isset($opts[g($name)]) ? g($name) : ''; $o = '';
     foreach ($opts as $k => $v) $o .= '<a class="o' . ((string)$k === (string)$cur ? ' on' : '') . '" href="' . h('index.php?' . http_build_query([$name => $k] + array_diff_key($_GET, ['pg' => 1]))) . '">' . h($v) . ((string)$k === (string)$cur ? '<span class="r">' . icon('check') . '</span>' : '') . '</a>';
-    return '<button type="button" class="btn fil' . ($cur !== '' ? ' on' : '') . '" data-open="fil' . $n . '">' . icon('filter') . '<span>' . h($cur !== '' ? $opts[$cur] : 'Filtrar') . '</span></button><dialog id="fil' . $n . '" class="sheet small"><div class="sheet-h"><h2>' . h($title) . '</h2><button type="button" class="ib" data-close aria-label="Cerrar">' . icon('x') . '</button></div><div class="sheet-b"><div class="opt">' . $o . '</div></div></dialog>';
+    return '<button type="button" class="btn fil' . ($cur !== '' ? ' on' : '') . '" data-open="fil' . $n . '" aria-label="' . h($title) . '">' . icon($ic) . '<span>' . h($cur !== '' ? $opts[$cur] : ($ic === 'filter' ? 'Filtrar' : $title)) . '</span></button><dialog id="fil' . $n . '" class="sheet small"><div class="sheet-h"><h2>' . h($title) . '</h2><button type="button" class="ib" data-close aria-label="Cerrar">' . icon('x') . '</button></div><div class="sheet-b"><div class="opt">' . $o . '</div></div></dialog>';
 }
 function daterange($from, $to) {
     $t = date('Y-m-d'); $y = date('Y-m-d', strtotime('-1 day')); $lm = strtotime('first day of last month');
     $R = ['Hoy' => [$t, $t], '7 días' => [date('Y-m-d', strtotime('-6 days')), $t], 'Este mes' => [date('Y-m-01'), $t], 'Ayer' => [$y, $y], '30 días' => [date('Y-m-d', strtotime('-29 days')), $t], 'Mes pasado' => [date('Y-m-01', $lm), date('Y-m-t', $lm)], 'Este año' => [date('Y-01-01'), $t], 'Año pasado' => [date('Y') - 1 . '-01-01', date('Y') - 1 . '-12-31']];
-    $keep = array_intersect_key($_GET, array_flip(['p', 'r', 's', 'st'])); $u = function ($x) use ($keep) { return h('index.php?' . http_build_query(['de' => $x[0], 'a' => $x[1]] + $keep)); };
+    $keep = array_intersect_key($_GET, array_flip(['p', 'r', 's', 'st', 'pv'])); $u = function ($x) use ($keep) { return h('index.php?' . http_build_query(['de' => $x[0], 'a' => $x[1]] + $keep)); };
     $act = ''; foreach ($R as $n => $x) if ($act === '' && $x === [$from, $to]) $act = $n; $main = ['Hoy', '7 días', 'Este mes']; $other = !in_array($act, $main, true);
     $o = '<div class="dates noprint">'; foreach ($main as $n) $o .= '<a class="' . ($n === $act ? 'on' : '') . '" href="' . $u($R[$n]) . '">' . $n . '</a>';
     $lab = $act ?: ($from === $to ? date('d/m/y', strtotime($from)) : date('d/m', strtotime($from)) . ' al ' . date('d/m', strtotime($to)));
