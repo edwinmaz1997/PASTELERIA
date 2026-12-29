@@ -16,7 +16,7 @@ function asset($f) { return "assets/$f?v=" . (@filemtime(ROOT . "/assets/$f") ?:
 function brand_css($c, $c2) { return ":root{--brand:$c;--on-brand:" . on_color($c) . ';--brand-ink:' . ink_color($c) . ";--brand2:$c2;--on-brand2:" . on_color($c2) . '}'; }
 function head($title, $c, $c2, $extra = '') {
     header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>' . h($title) . '</title><meta name="theme-color" content="' . h($c2) . '"><meta name="robots" content="noindex"><meta name="csrf" content="' . csrf() . '"><link rel="preload" href="assets/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="' . asset('app.css') . '"><style>' . brand_css($c, $c2) . '</style>' . $extra . '</head>';
+    echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>' . h($title) . '</title><meta name="theme-color" content="' . h($c2) . '"><meta name="robots" content="noindex"><meta name="csrf" content="' . csrf() . '"><link rel="preload" href="assets/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="' . asset('app.css') . '"><style>' . brand_css($c, $c2) . '</style>' . $extra . '</head>';
 }
 /* Menú según rol: clave => [texto, icono] */
 function nav_items() {

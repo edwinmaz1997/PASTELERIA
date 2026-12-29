@@ -36,3 +36,7 @@ addEventListener('pageshow',()=>$$('form button:disabled').forEach(b=>b.disabled
 $$('.bar select').forEach(s=>s.addEventListener('change',()=>s.form.submit()));
 /* Detalle al pasar o tocar una barra de las gráficas */
 (()=>{let t;const show=e=>{const x=e.target.closest&&e.target.closest('[data-tip]');if(!x){if(t)t.remove();t=null;return}if(!t){t=document.createElement('div');t.id='tip';document.body.append(t)}t.textContent=x.dataset.tip;const r=($('i',x)||x).getBoundingClientRect();t.style.left=Math.min(innerWidth-90,Math.max(90,r.left+r.width/2))+'px';t.style.top=Math.max(40,r.top)+'px'};['pointerover','focusin','click'].forEach(k=>document.addEventListener(k,show));addEventListener('scroll',()=>{if(t){t.remove();t=null}},true)})();
+/* iPhone ignora user-scalable=no: se bloquea el gesto de pellizco y el doble toque */
+['gesturestart','gesturechange'].forEach(k=>document.addEventListener(k,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault()},{passive:false});
+document.addEventListener('dblclick',e=>e.preventDefault());
