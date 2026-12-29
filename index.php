@@ -17,7 +17,8 @@ if ($home === '') { $home = 'perfil'; foreach (['mesas', 'cocina', 'ventas', 'ca
 if ($P === '') go(url($home));
 $admin = ['admin', 'negocios', 'pagos', 'plataforma'];
 $biz = ['inicio', 'mesas', 'orden', 'libre', 'cocina', 'ventas', 'caja', 'productos', 'clientes', 'proveedores', 'compras', 'gastos', 'reportes', 'configuracion', 'membresia'];
-if ($P !== 'perfil') {
+if ($P === 'manual' && !$B) go(url('admin'));
+if ($P !== 'perfil' && $P !== 'manual') {
     if (in_array($P, $admin, true)) { if (!is_super()) go('index.php'); $B = null; }
     elseif (in_array($P, $biz, true)) {
         if (!$B) go(url('admin'));

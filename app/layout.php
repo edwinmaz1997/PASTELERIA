@@ -40,6 +40,7 @@ function page_top($title, $cur, $actions = '', $class = '') {
     echo '</nav><div class="side-end">';
     $exit = '<form method="post" action="index.php"><input type="hidden" name="act" value="salir">' . csrf_field() . '<button class="navbtn">' . icon('logout') . '<span>Cerrar sesión</span></button></form>';
     if (is_super() && $B) echo '<a href="' . url('admin', ['salir_negocio' => 1]) . '">' . icon('back') . '<span>Volver al admin</span></a>';
+    if ($B) echo '<a class="' . ($cur === 'manual' ? 'on' : '') . '" href="' . url('manual') . '">' . icon('ask') . '<span>Manual</span></a>';
     echo '<a href="' . url('perfil') . '">' . icon('users') . '<span>Mi cuenta</span></a>' . $exit . '</div></aside>';
     echo '<main id="main">';
     if (is_super() && $B) echo '<div class="notice info slim">Estás dentro de ' . h($B['name']) . ' como administrador. <a href="' . url('admin', ['salir_negocio' => 1]) . '">Volver al admin</a></div>';
@@ -56,6 +57,7 @@ function page_end($js = []) {
     else echo '<a href="' . url('perfil') . '">' . icon('users') . '<span>Cuenta</span></a>';
     echo '</nav><dialog id="mas" class="sheet"><div class="sheet-h"><h2>Menú</h2><button type="button" class="ib" data-close aria-label="Cerrar">' . icon('x') . '</button></div><div class="grid-nav">'; foreach ($keys as $k) echo $link($k);
     if (is_super() && $B) echo '<a href="' . url('admin', ['salir_negocio' => 1]) . '">' . icon('back') . '<span>Admin</span></a>';
+    if ($B) echo '<a href="' . url('manual') . '">' . icon('ask') . '<span>Manual</span></a>';
     echo '<a href="' . url('perfil') . '">' . icon('users') . '<span>Mi cuenta</span></a>' . $exit . '</div></dialog>';
     echo '<script nonce="' . NONCE . '">window.CUR=' . js($B['currency'] ?? pset('currency', 'Q')) . '</script><script src="' . asset('app.js') . '"></script>';
     foreach ($js as $j) echo '<script src="' . asset($j) . '"></script>';
