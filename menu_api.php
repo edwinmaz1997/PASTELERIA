@@ -29,6 +29,7 @@ if ($a === 'state') out(guest_state());
 if ($a === 'join') {
     if (!$B['qr_orders']) fail('Aquí los pedidos se hacen con el mesero.');
     if ($me && $me['ostatus'] === 'abierta') out(guest_state());
+    throttle('unir' . $M['id'], 25, 600);
     $tk = token(); $gid = tx(function () use ($M, $tk) {
         $oid = mesa_order($M['id']); $c = (int)p('claim');
         if ($c) { if (!q("UPDATE order_guests SET token=? WHERE id=? AND order_id=? AND token=''", [$tk, $c, $oid])->rowCount()) fail('Ese nombre ya lo tomó otra persona. Escribe el tuyo.'); return $c; }
@@ -40,11 +41,13 @@ if ($a === 'join') {
     $me = row('SELECT * FROM order_guests WHERE id=?', [$gid]); out(guest_state());
 }
 if ($a === 'call') { /* también sirve sin haberse unido */
+    throttle('llamar' . $M['id'], 12, 300, 'Ya avisamos al personal. Espera un momento.');
     $k = p('kind') === 'cuenta' ? 'cuenta' : 'mesero'; $mesa = $me && $me['ostatus'] === 'abierta' && $me['mesa_id'] ? $me['mesa_id'] : $M['id']; $det = ''; if ($k === 'cuenta' && $me) { $ms = METHODS[p('method')] ?? ''; $det = trim($me['name'] . (p('scope') === 'all' ? ', toda la mesa' : ', su parte') . ($ms ? ', ' . mb_strtolower($ms) : '')); }
     tx(function () use ($k, $mesa, $det, $B, $me) { row('SELECT id FROM mesas WHERE id=? FOR UPDATE', [$mesa]); if ((int)val('SELECT COUNT(*) FROM calls WHERE mesa_id=? AND done=0', [$mesa]) >= 8 || val('SELECT 1 FROM calls WHERE mesa_id=? AND kind=? AND detail=? AND done=0', [$mesa, $k, $det])) return; $cid = ins('calls', ['business_id' => $B['id'], 'mesa_id' => $mesa, 'order_id' => $me['order_id'] ?? null, 'kind' => $k, 'detail' => cut($det, 160), 'created_at' => date('Y-m-d H:i:s')]); notify($k, val('SELECT name FROM mesas WHERE id=?', [$mesa]) . ($k === 'cuenta' ? ' pide la cuenta' : ' llama al mesero'), $det ?: ($me['name'] ?? ''), $me && $me['ostatus'] === 'abierta' ? (int)$me['order_id'] : null, $mesa, $cid); }); out([]);
 }
 if (!$me) fail('Escribe tu nombre para unirte a la mesa.');
 $oid = (int)$me['order_id'];
+if ($a === 'order') throttle('pedir' . $me['id'], 15, 300); elseif ($a === 'pay') throttle('pagar' . $me['id'], 6, 600); else throttle('editar' . $me['id'], 80, 300);
 switch ($a) {
 case 'order':
     if (!$B['qr_orders']) fail('Aquí los pedidos se hacen con el mesero.');

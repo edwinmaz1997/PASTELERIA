@@ -57,9 +57,9 @@ function page_end($js = []) {
     echo '</nav><dialog id="mas" class="sheet"><div class="sheet-h"><h2>Menú</h2><button type="button" class="ib" data-close aria-label="Cerrar">' . icon('x') . '</button></div><div class="grid-nav">'; foreach ($keys as $k) echo $link($k);
     if (is_super() && $B) echo '<a href="' . url('admin', ['salir_negocio' => 1]) . '">' . icon('back') . '<span>Admin</span></a>';
     echo '<a href="' . url('perfil') . '">' . icon('users') . '<span>Mi cuenta</span></a>' . $exit . '</div></dialog>';
-    echo '<script>window.CUR=' . js($B['currency'] ?? pset('currency', 'Q')) . '</script><script src="' . asset('app.js') . '"></script>';
+    echo '<script nonce="' . NONCE . '">window.CUR=' . js($B['currency'] ?? pset('currency', 'Q')) . '</script><script src="' . asset('app.js') . '"></script>';
     foreach ($js as $j) echo '<script src="' . asset($j) . '"></script>';
-    if ($B) { $vk = is_super() ? null : vapid(); echo '<script>window.PUSH=' . js(is_super() ? 'super' : ($vk['pub'] ?? '')) . '</script><script src="' . asset('alerts.js') . '"></script>'; }
+    if ($B) { $vk = is_super() ? null : vapid(); echo '<script nonce="' . NONCE . '">window.PUSH=' . js(is_super() ? 'super' : ($vk['pub'] ?? '')) . '</script><script src="' . asset('alerts.js') . '"></script>'; }
     echo '</body></html>';
 }
 

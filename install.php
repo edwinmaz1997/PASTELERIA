@@ -3,7 +3,11 @@
 define('INSTALLING', 1);
 require __DIR__ . '/app/boot.php'; require __DIR__ . '/app/schema.php'; require __DIR__ . '/app/layout.php';
 $file = ROOT . '/config/config.local.php'; $err = ''; $manual = '';
-$ready = false; if ($CFG) { try { $ready = (bool)val("SELECT 1 FROM users WHERE role='super' LIMIT 1"); } catch (Throwable $e) {} }
+$ready = false;
+if ($CFG) {
+    try { db(); } catch (Throwable $e) { error_log($e); http_response_code(503); exit('La base de datos no responde. Intenta en unos minutos.'); } // ya configurado: nunca mostrar el instalador por una caída
+    try { $ready = (bool)val("SELECT 1 FROM users WHERE role='super' LIMIT 1"); } catch (Throwable $e) {}
+}
 if ($ready) go('index.php');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {

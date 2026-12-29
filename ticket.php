@@ -19,4 +19,4 @@ else { if ($s['discount'] > 0 || $s['charges']) echo $L('Subtotal', money($s['su
     if ($s['status'] === 'abierta' && $s['paid'] > 0) echo $L('Pendiente', money($s['left']), 'b');
     if ($s['status'] === 'abierta' && $s['split'] && count($s['guests']) > 1) { echo '<hr>'; foreach ($s['guests'] as $x) echo $L($x['name'], $x['due'] > 0 ? money($x['due']) : 'Pagado'); }
     if ($s['status'] === 'abierta' && $B['tip_percent']) echo '<hr>' . $L('Propina sugerida ' . $B['tip_percent'] . '%', money($s['left'] * $B['tip_percent'] / 100)); }
-?><hr><div class="c"><?= h($B['ticket_footer']) ?><br><small>Este documento no es una factura.</small></div><button onclick="print()">Imprimir</button><script>addEventListener('load',()=>setTimeout(()=>print(),250))</script></body></html>
+?><hr><div class="c"><?= h($B['ticket_footer']) ?><br><small>Este documento no es una factura.</small></div><button id="pr">Imprimir</button><script nonce="<?= NONCE ?>">document.getElementById('pr').onclick=()=>print();addEventListener('load',()=>setTimeout(()=>print(),250))</script></body></html>

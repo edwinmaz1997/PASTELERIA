@@ -8,8 +8,10 @@ if ($post) {
     if ($n >= 8) $err = 'Demasiados intentos. Espera 15 minutos.';
     else {
         $u = row('SELECT * FROM users WHERE email=? AND active=1', [$em]);
-        if ($u && password_verify((string)p('password'), $u['password'])) {
-            session_regenerate_id(true); $_SESSION = ['uid' => $u['id']];
+        /* Sin usuario se compara igual, para no revelar por el tiempo de respuesta cuáles existen */
+        $good = password_verify((string)p('password'), $u ? $u['password'] : '$2y$10$abcdefghijklmnopqrstuuW1bN5yQkq1m0sQkz7Yf5v0eJ5pB9E6i'); if ($u && $good) {
+            session_regenerate_id(true); if (password_needs_rehash($u['password'], PASSWORD_DEFAULT)) { $u['password'] = password_hash((string)p('password'), PASSWORD_DEFAULT); upd('users', ['password' => $u['password']], $u['id']); }
+            $_SESSION = ['uid' => $u['id'], 'pv' => pass_mark($u)]; if ($https && pset('https_host') !== ($_SERVER['HTTP_HOST'] ?? '')) pset_save('https_host', $_SERVER['HTTP_HOST'] ?? '');
             q('DELETE FROM login_attempts WHERE email=? OR created_at<?', [$em, date('Y-m-d H:i:s', time() - 86400)]);
             upd('users', ['last_login' => date('Y-m-d H:i:s')], $u['id']); go('index.php');
         }

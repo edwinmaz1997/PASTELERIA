@@ -5,6 +5,7 @@ define('ROOT', dirname(__DIR__));
 error_reporting(E_ALL);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
+if (is_dir(ROOT . '/uploads/private')) ini_set('error_log', ROOT . '/uploads/private/errores.log'); // fuera del alcance del público
 date_default_timezone_set('America/Guatemala');
 mb_internal_encoding('UTF-8');
 
@@ -19,16 +20,21 @@ ini_set('session.use_strict_mode', '1');
 /* Sesiones en carpeta propia: el hosting compartido borra las suyas a los pocos minutos */
 upload_dirs(); $sd = ROOT . '/uploads/private/sesiones'; if (!is_dir($sd)) @mkdir($sd, 0700); if (is_writable($sd)) { session_save_path($sd); ini_set('session.gc_probability', '1'); ini_set('session.gc_divisor', '200'); }
 session_start();
+define('NONCE', bin2hex(random_bytes(12)));
+header_remove('X-Powered-By');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: same-origin');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+/* Solo corren los scripts propios: si alguien lograra meter código en un texto, el navegador no lo ejecuta */
+header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-" . NONCE . "'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
 
 set_exception_handler(function ($e) {
     if (!$e instanceof UserError) error_log($e); $GLOBALS['PUSHQ'] = []; // lo que se deshizo no se avisa
     http_response_code($e instanceof UserError ? 400 : 500);
     $msg = $e instanceof UserError ? $e->getMessage() : 'Ocurrió un error inesperado. Intenta de nuevo.';
     if (defined('JSON_API')) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE); exit; }
-    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;padding:40px;text-align:center"><h2>' . h($msg) . '</h2><p><a href="javascript:history.back()">Volver</a></p>';
+    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;padding:40px;text-align:center"><h2>' . h($msg) . '</h2><p><a href="index.php">Ir al inicio</a></p>';
     exit;
 });
 
@@ -192,9 +198,17 @@ function login_free($s, $id = 0) {
     for ($i = 2; val('SELECT 1 FROM users WHERE email=?', [$s . $i]); $i++); fail("El usuario \"$s\" ya está en uso. Puedes usar \"$s$i\".");
 }
 function is_owner() { $u = user(); return $u && ($u['role'] === 'super' || $u['role'] === 'propietario'); }
+function pass_mark($u) { return substr(hash('sha256', $u['password']), 0, 20); }
+/* Límite de repeticiones por clave; protege lo que se puede usar sin iniciar sesión */
+function throttle($key, $max, $secs, $msg = 'Demasiados intentos seguidos. Espera un momento.') {
+    $k = substr(hash('sha256', $key), 0, 40); if (mt_rand(1, 50) === 1) q('DELETE FROM hits WHERE created_at<?', [date('Y-m-d H:i:s', time() - 7200)]);
+    if ((int)val('SELECT COUNT(*) FROM hits WHERE k=? AND created_at>?', [$k, date('Y-m-d H:i:s', time() - $secs)]) >= $max) fail($msg);
+    ins('hits', ['k' => $k, 'created_at' => date('Y-m-d H:i:s')]);
+}
 function user() {
     static $u = false;
     if ($u === false) $u = empty($_SESSION['uid']) ? null : row('SELECT * FROM users WHERE id=? AND active=1', [$_SESSION['uid']]);
+    if ($u && isset($_SESSION['pv']) && !hash_equals($_SESSION['pv'], pass_mark($u))) $u = null; // cambió la contraseña: se cierran las demás sesiones
     return $u;
 }
 function is_super() { $u = user(); return $u && $u['role'] === 'super'; }
@@ -224,4 +238,6 @@ function own($t, $id) { global $B; $r = row("SELECT * FROM `$t` WHERE id=? AND b
 if ($CFG && !defined('INSTALLING')) {
     require_once __DIR__ . '/schema.php'; require_once __DIR__ . '/alerts.php';
     if ((int)pset('schema', 0) < SCHEMA_VERSION) migrate();
+    /* Cuando alguien ya entró por https en este dominio, el http se manda siempre a https */
+    if (!$https && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && pset('https_host') !== '' && pset('https_host') === ($_SERVER['HTTP_HOST'] ?? '')) { header('Location: https://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'], true, 302); exit; }
 }

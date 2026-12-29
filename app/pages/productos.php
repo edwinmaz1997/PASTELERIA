@@ -55,8 +55,8 @@ echo modal('prod', 'Nuevo producto', select_f('Tipo', 'type', $TY) . select_f('C
     . modal('aj', 'Ajustar existencia', field('Cantidad que hay ahora', 'stock', '', 'type="number" step="0.01" min="0" required') . field('Motivo', 'ref', '', 'placeholder="Conteo físico, merma, vencido"'), 'ajuste');
 echo '<dialog id="cats" class="sheet"><div class="sheet-h"><h2>Categorías</h2><button class="ib" data-close aria-label="Cerrar">' . icon('x') . '</button></div><div class="sheet-b"><div data-pages="12">'; foreach ($cats as $c) echo '<div class="lrow"><span class="thumb">' . h($c['icon'] ?: mb_substr($c['name'], 0, 1)) . '</span><div class="m"><strong>' . h($c['name']) . '</strong></div><div class="do">' . edit_btn('cat', $c, 'Editar categoría') . act_btn('catdel', $c['id'], 'Eliminar', 'trash', '¿Eliminar la categoría ' . $c['name'] . '?', 'bad') . '</div></div>'; echo '</div>'; if (!$cats) echo '<p class="mute">Agrupa tu menú: pasteles, bebidas, desayunos.</p>'; echo '</div><div class="sheet-f">' . btn('Nueva categoría', 'plus', 'data-open="cat"') . '</div></dialog>' . modal('cat', 'Nueva categoría', field('Nombre', 'name', '', 'required') . field('Emoji (opcional)', 'icon', '', 'maxlength="4" placeholder="🍰"') . field('Orden en el menú', 'sort', '', 'type="number" min="0" max="999"'), 'cat');
 page_end();
-echo <<<'J'
-<script>(()=>{const f=$("#prod form"),box=$("#vrows");let V=[];
+echo '<script nonce="' . NONCE . '">' . <<<'J'
+(()=>{const f=$("#prod form"),box=$("#vrows");let V=[];
 const stk=()=>f.track_stock.checked&&f.type.value!=="servicio",sync=()=>f.variants.value=JSON.stringify(V);
 const u=()=>{const s=f.type.value==="servicio",t=stk();$(".std",f).hidden=s;$(".stk",f).hidden=!t;$(".stk0",f).hidden=!t||!!f.id.value;$(".nov",f).hidden=V.length>0;f.price.required=!V.length;$(".cst",f).hidden=V.length>0&&!t;$$(".vu",f).forEach(x=>x.hidden=!t||!V.length)};
 const draw=()=>{const c=(i,k,l,a)=>`<label class="f${k==="units"?" vu":""}${k==="name"?" vn":""}"><span>${l}</span><input data-i="${i}" data-k="${k}" value="${esc(V[i][k])}" ${a}></label>`,n='type="number" inputmode="decimal" step="0.01" min="0"';

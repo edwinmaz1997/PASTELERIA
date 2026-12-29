@@ -22,6 +22,7 @@ function sheet(title,body,foot='',small){const d=document.createElement('dialog'
 function ask(title,text,yes='Sí, continuar',bad){return new Promise(res=>{const d=sheet(title,`<p>${esc(text)}</p>`,`<button class="btn" data-close>Cancelar</button><button class="btn ${bad?'bad':'pri'}" data-y>${esc(yes)}</button>`,1);let ok=false;$('[data-y]',d).onclick=()=>{ok=true;d.close()};d.addEventListener('close',()=>res(ok))})}
 function askText(title,label,val='',yes='Guardar',attr=''){return new Promise(res=>{const d=sheet(title,`<label class="f"><span>${esc(label)}</span><input value="${esc(val)}" ${attr}></label>`,`<button class="btn" data-close>Cancelar</button><button class="btn pri" data-y>${esc(yes)}</button>`,1);let out=null;const i=$('input',d);i.focus();i.select();const ok=()=>{if(i.value.trim()===''){i.focus();return}out=i.value.trim();d.close()};$('[data-y]',d).onclick=ok;i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok()}};d.addEventListener('close',()=>res(out))})}
 document.addEventListener('click',e=>{
+  if(e.target.closest('[data-print]')){print();return}
   const c=e.target.closest('[data-close]');if(c){c.closest('dialog').close();return}
   if(e.target.tagName==='DIALOG'&&e.target.open){const r=e.target.getBoundingClientRect();if((e.clientX||e.clientY)&&(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)&&!$('form',e.target))e.target.close();return}
   const o=e.target.closest('[data-open]');if(!o)return;const d=document.getElementById(o.dataset.open);if(!d)return;const f=$('form',d);

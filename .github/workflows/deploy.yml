@@ -26,6 +26,7 @@ jobs:
           port: 21
           local-dir: ./
           server-dir: ./
+          state-name: app/.ftp-deploy-sync-state.json
           exclude: |
             **/.git*
             **/.git*/**
