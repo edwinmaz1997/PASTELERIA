@@ -55,7 +55,7 @@ function add_items($o, $lines, $source, $auto) {
     global $B; if (!is_array($lines) || !$lines) fail('No hay productos para agregar.');
     if (count($lines) > 80) fail('Son demasiados productos en un solo envío.');
     $now = date('Y-m-d H:i:s'); $gs = array_column(rows('SELECT id FROM order_guests WHERE order_id=?', [$o['id']]), 'id'); $need = [];
-    $ev = $o['type'] === 'evento' && val('SELECT status FROM events WHERE order_id=?', [$o['id']]) === 'programado'; // se prepara y descuenta después
+    $ev = $o['type'] === 'evento' && val('SELECT status FROM events WHERE order_id=? AND status IN (\'pendiente\',\'programado\')', [$o['id']]); // se prepara y descuenta después
     foreach ($lines as $l) {
         if ($source === 'staff' && !empty($l['libre'])) { /* venta libre: texto, cantidad y precio escritos a mano; no toca el catálogo ni la existencia */
             need('libre'); $n = cut($l['name'] ?? '', 120); if ($n === '') fail('Escribe qué se vende en cada línea.'); $g = (int)($l['guest_id'] ?? 0); if ($g && !in_array($g, $gs)) $g = 0;

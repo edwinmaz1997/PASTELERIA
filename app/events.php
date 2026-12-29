@@ -1,8 +1,11 @@
 <?php
 defined('APP') || exit; require_once __DIR__ . '/orders.php';
 /* Eventos programados. Cada evento tiene su pedido (orders.type='evento'), así los cobros, la caja y los reportes son los mismos de una venta.
-   Mientras está programado sus productos no descuentan existencia; la descuentan al ir a cocina o al entregarse. La venta se cierra cuando está entregado y pagado. */
+   Empieza pendiente (cotización) y pasa a programado al confirmarla. Antes de prepararse sus productos no descuentan existencia; la descuentan al ir a cocina o al entregarse. La venta se cierra cuando está entregado y pagado. */
 const EV_MODES = ['recoger' => 'El cliente lo recoge', 'domicilio' => 'Entrega a domicilio', 'lugar' => 'Se atiende en el lugar', 'local' => 'Es en el negocio'];
+
+/* Lo mismo, dicho al cliente */
+const EV_MODES_C = ['recoger' => 'Se recoge en el negocio', 'domicilio' => 'Entrega a domicilio', 'lugar' => 'Se atiende en el lugar', 'local' => 'Es en el negocio'];
 
 function event_day($d, $year = false) { $D = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']; $M = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']; $t = strtotime($d); return $D[date('w', $t)] . ' ' . date('j', $t) . ' de ' . $M[date('n', $t) - 1] . ($year || date('Y', $t) !== date('Y') ? ' de ' . date('Y', $t) : ''); }
 function event_when($e) { return event_day($e['date']) . ($e['time'] ? ', ' . substr($e['time'], 0, 5) : ''); }
@@ -21,6 +24,7 @@ function event_plan($e, $total, $paid) {
 function event_late($plan) { $s = 0; foreach ($plan as $x) if ($x['date'] < date('Y-m-d')) $s += $x['due']; return $s; }
 /* Lo que corresponde cobrar ahora: lo vencido y lo de hoy, o la siguiente fecha */
 function event_next_due($plan) { $s = 0; foreach ($plan as $x) if ($x['date'] <= date('Y-m-d')) $s += $x['due']; if ($s) return $s; foreach ($plan as $x) if ($x['due']) return $x['due']; return 0; }
+function event_images($id) { return rows('SELECT id,file FROM event_images WHERE event_id=? ORDER BY id', [(int)$id]); }
 function event_of($oid) { return row('SELECT * FROM events WHERE order_id=?', [(int)$oid]); }
 
 /* Productos cuya existencia no alcanza para lo que falta descontar */
@@ -29,6 +33,7 @@ function event_short($oid) {
 }
 function event_item_out($o, $i) { return $i['product_id'] && !$i['stocked'] && stock_move($i['product_id'], -round($i['qty'] * $i['units'], 2), 'venta', 'Evento #' . $o['number']) ? 1 : (int)$i['stocked']; }
 function event_kitchen($o) {
+    if (event_of($o['id'])['status'] !== 'programado') fail('Confirma el evento antes de enviarlo a cocina.');
     $n = 0; $now = date('Y-m-d H:i:s');
     foreach (rows("SELECT i.*, p.kitchen FROM order_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND i.status='programado' ORDER BY i.id", [$o['id']]) as $i) {
         if ($i['source'] !== 'libre' && !$i['kitchen']) continue;
@@ -38,7 +43,7 @@ function event_kitchen($o) {
     return $n;
 }
 function event_deliver($e, $o) {
-    if ($e['status'] !== 'programado') fail('Este evento ya no está programado.');
+    if ($e['status'] === 'pendiente') fail('Confirma el evento antes de entregarlo.'); if ($e['status'] !== 'programado') fail('Este evento ya no está programado.');
     if (!val("SELECT 1 FROM order_items WHERE order_id=? AND status<>'cancelado' LIMIT 1", [$o['id']])) fail('Agrega los productos del evento antes de marcarlo como entregado.');
     foreach (rows("SELECT * FROM order_items WHERE order_id=? AND status IN ('programado','pendiente','preparando','listo') ORDER BY id", [$o['id']]) as $i) q("UPDATE order_items SET status='entregado', stocked=? WHERE id=?", [event_item_out($o, $i), $i['id']]);
     q("UPDATE events SET status='entregado', delivered_at=NOW() WHERE id=?", [$e['id']]); alerts_done("kind='evento' AND order_id=?", [$o['id']]);
@@ -53,7 +58,7 @@ function event_refund($x) {
 }
 /* Cancela el evento. $keep: el negocio se queda con lo pagado y cuenta como venta de hoy. */
 function event_cancel($e, $o, $keep, $reason) {
-    if ($e['status'] === 'cancelado') fail('Este evento ya está cancelado.');
+    if (in_array($e['status'], ['cancelado', 'rechazado'], true)) fail('Este evento ya está cancelado.'); $quote = $e['status'] === 'pendiente';
     $paid = paid_cents($o['id']); $keep = $keep && $paid > 0 && $o['status'] === 'abierta' && $e['status'] === 'programado';
     foreach (rows("SELECT * FROM order_items WHERE order_id=? AND status<>'cancelado'", [$o['id']]) as $i) {
         if ($i['stocked']) stock_move($i['product_id'], round($i['qty'] * $i['units'], 2), 'devolucion', 'Evento cancelado #' . $o['number'], false);
@@ -64,9 +69,9 @@ function event_cancel($e, $o, $keep, $reason) {
         q("UPDATE orders SET status='cobrada', subtotal=0, discount=0, charges=?, total=?, tip=(SELECT COALESCE(SUM(tip),0) FROM payments WHERE order_id=? AND status='confirmado'), void_reason=?, closed_at=NOW() WHERE id=?", [dec($paid), dec($paid), $o['id'], cut($reason, 255), $o['id']]);
     } else {
         foreach (rows("SELECT * FROM payments WHERE order_id=? AND status='confirmado' AND amount>0", [$o['id']]) as $x) event_refund($x);
-        q("UPDATE orders SET status='anulada', void_reason=?, closed_at=NOW() WHERE id=?", [cut($reason, 255), $o['id']]);
+        q('UPDATE orders SET status=?, void_reason=?, closed_at=NOW() WHERE id=?', [$quote ? 'descartada' : 'anulada', cut($reason, 255), $o['id']]);
     }
-    q("UPDATE events SET status='cancelado' WHERE id=?", [$e['id']]); close_calls($o); return [$keep, $paid];
+    q('UPDATE events SET status=? WHERE id=?', [$quote ? 'rechazado' : 'cancelado', $e['id']]); close_calls($o); return [$keep, $paid];
 }
 
 /* ---------- Recordatorios ---------- */
@@ -75,7 +80,10 @@ function event_once($e, $key) { return q('UPDATE events SET notified=CONCAT(noti
 /* Recordatorios que tocan hoy: [clave, título, texto] */
 function event_due_notes($e) {
     $t = date('Y-m-d'); $n = event_days($e['date']); $R = []; $plan = event_plan($e, cents($e['total']), cents($e['paid'])); $left = max(0, cents($e['total']) - cents($e['paid'])); $who = $e['customer'] ? $e['customer'] . '. ' : ''; $m = function ($c) { return money($c / 100); };
-    if ($e['status'] === 'programado') {
+    if ($e['status'] === 'pendiente') {
+        if ($e['valid_until'] === $t) $R[] = ['v' . $e['valid_until'], 'Hoy vence la cotización: ' . $e['title'], $who . ($e['accepted_at'] ? 'Ya la aceptó. Confírmala.' : 'Todavía no la acepta.')];
+        if ($n > 0 && $n <= max(1, (int)$e['remind_days'])) $R[] = ['c' . $e['date'], 'Sin confirmar: ' . $e['title'], 'Es para el ' . event_when($e) . '. Confírmalo o márcalo como no aceptado.'];
+    } elseif ($e['status'] === 'programado') {
         if ($n > 0 && $n <= (int)$e['remind_days']) $R[] = ['a' . $e['date'], event_in($e['date']) . ': ' . $e['title'], ucfirst(event_when($e)) . '. ' . ($left ? 'Falta cobrar ' . $m($left) . '.' : 'Pagado completo.')];
         if ($n === 0) $R[] = ['h' . $e['date'], 'Hoy: ' . $e['title'], ($e['time'] ? 'A las ' . substr($e['time'], 0, 5) . '. ' : '') . ($left ? 'Falta cobrar ' . $m($left) . '.' : 'Pagado completo.')];
         if ($n < 0) $R[] = ['x' . $e['date'], $e['title'] . ': sin marcar como entregado', 'Era para el ' . event_when($e) . '. Márcalo como entregado o cambia la fecha.'];
@@ -93,4 +101,4 @@ function events_remind($biz) {
     $B = $old;
 }
 /* Al crear o mover un evento no se avisa de lo que se acaba de escribir */
-function event_hush($id) { $e = row(event_rows('e.id=?'), [$id]); foreach (event_due_notes($e) as $r) if ($r[0][0] === 'a' || $r[0][0] === 'h') event_once($e, $r[0]); }
+function event_hush($id) { $e = row(event_rows('e.id=?'), [$id]); foreach (event_due_notes($e) as $r) if (in_array($r[0][0], ['a', 'h', 'c', 'v'], true)) event_once($e, $r[0]); }

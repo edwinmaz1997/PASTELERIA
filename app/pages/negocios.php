@@ -15,7 +15,7 @@ function add_cycle($d, $c) { $m = ['mensual' => 1, 'trimestral' => 3, 'semestral
 /* Borra los movimientos de prueba de un negocio. Conserva productos, categorías, usuarios, roles, mesas con su QR, ajustes y membresía. */
 function reset_business($id, $o) {
     $files = tx(function () use ($id, $o) {
-        row('SELECT id FROM businesses WHERE id=? FOR UPDATE', [$id]); $f = array_column(rows('SELECT voucher FROM payments WHERE business_id=? AND voucher IS NOT NULL UNION SELECT photo FROM events WHERE business_id=? AND photo IS NOT NULL', [$id, $id]), 'voucher');
+        row('SELECT id FROM businesses WHERE id=? FOR UPDATE', [$id]); $f = array_column(rows('SELECT voucher FROM payments WHERE business_id=? AND voucher IS NOT NULL UNION SELECT file FROM event_images WHERE business_id=?', [$id, $id]), 'voucher');
         /* Existencias: "devolver" deshace lo que movieron las ventas (y las compras, si se borran) desde el último conteo físico */
         if ($o['stock'] === 'cero') q('UPDATE products SET stock=0 WHERE business_id=?', [$id]);
         if ($o['stock'] === 'devolver') {
@@ -23,7 +23,7 @@ function reset_business($id, $o) {
             foreach (rows("SELECT m.product_id, SUM(m.qty) q FROM stock_moves m WHERE m.business_id=? AND m.reason IN ($rs) AND m.id>COALESCE((SELECT MAX(a.id) FROM stock_moves a WHERE a.product_id=m.product_id AND a.reason='ajuste'),0) GROUP BY m.product_id", [$id]) as $x) q('UPDATE products SET stock=GREATEST(0,stock-?) WHERE id=? AND business_id=?', [$x['q'], $x['product_id'], $id]);
         }
         foreach (['order_items', 'order_guests', 'order_charges'] as $t) q("DELETE x FROM $t x JOIN orders o ON o.id=x.order_id WHERE o.business_id=?", [$id]);
-        foreach (['event_dues', 'events', 'payments', 'calls', 'alerts', 'orders', 'cash_sessions', 'stock_moves'] as $t) q("DELETE FROM $t WHERE business_id=?", [$id]);
+        foreach (['event_dues', 'event_images', 'events', 'payments', 'calls', 'alerts', 'orders', 'cash_sessions', 'stock_moves'] as $t) q("DELETE FROM $t WHERE business_id=?", [$id]);
         if ($o['gastos']) { $f = array_merge($f, array_column(rows('SELECT voucher FROM expenses WHERE business_id=? AND voucher IS NOT NULL', [$id]), 'voucher')); q('DELETE FROM expenses WHERE business_id=?', [$id]); } else q('UPDATE expenses SET cash_session_id=NULL WHERE business_id=?', [$id]);
         if ($o['compras']) { $f = array_merge($f, array_column(rows('SELECT voucher FROM purchases WHERE business_id=? AND voucher IS NOT NULL', [$id]), 'voucher')); q('DELETE x FROM purchase_items x JOIN purchases p ON p.id=x.purchase_id WHERE p.business_id=?', [$id]); q('DELETE FROM purchases WHERE business_id=?', [$id]); }
         if ($o['clientes']) q('DELETE FROM customers WHERE business_id=?', [$id]);

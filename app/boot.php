@@ -162,6 +162,18 @@ function upload($field, $where = 'public', $max = 1000) {
     if (!move_uploaded_file($f['tmp_name'], $dir . $n)) fail('No se pudo guardar la imagen.');
     return $n;
 }
+/* Varias imágenes de un mismo campo (name="x[]"). Devuelve sus nombres. */
+function upload_many($field, $where, $max, $limit) {
+    $f = $_FILES[$field] ?? null; $r = []; if (!$f || !is_array($f['error'])) return $r;
+    try {
+        foreach (array_keys($f['error']) as $i) {
+            if ($f['error'][$i] === UPLOAD_ERR_NO_FILE) continue; if (count($r) >= $limit) fail($limit > 0 ? "Puedes agregar $limit imágenes más." : 'Ya tiene el máximo de imágenes.');
+            $_FILES['_una'] = ['name' => $f['name'][$i], 'type' => $f['type'][$i], 'tmp_name' => $f['tmp_name'][$i], 'error' => $f['error'][$i], 'size' => $f['size'][$i]];
+            $n = upload('_una', $where, $max); if (substr((string)$n, -4) === '.pdf') { drop_file($n, $where); fail('Sube solo imágenes JPG, PNG o WebP.'); } if ($n) $r[] = $n;
+        }
+    } catch (UserError $e) { foreach ($r as $n) drop_file($n, $where); throw $e; }
+    return $r;
+}
 function img($n) { return $n ? 'uploads/public/' . rawurlencode($n) : ''; }
 function drop_file($n, $where = 'public') { if ($n) @unlink(ROOT . "/uploads/$where/" . basename($n)); }
 

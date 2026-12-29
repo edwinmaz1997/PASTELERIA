@@ -1,6 +1,6 @@
 <?php
 defined('APP') || exit;
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 /* Roles con que empieza cada negocio; el propietario puede cambiarlos o borrarlos */
 const DEFAULT_ROLES = ['Mesero' => 'pedidos,cocina', 'Cajero' => 'pedidos,cobrar,ventas,caja,gastos,clientes,cocina', 'Mesero y cajero' => 'pedidos,cobrar,ventas,caja', 'Cocina' => 'cocina'];
 
@@ -32,7 +32,8 @@ function migrate() {
     'expenses' => "$id, $b, category VARCHAR(60) NOT NULL, description VARCHAR(255) NOT NULL DEFAULT '', amount $m, date DATE NOT NULL, method VARCHAR(15) NOT NULL DEFAULT 'efectivo', voucher VARCHAR(60) NULL, cash_session_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,date), KEY (cash_session_id)",
     'cash_sessions' => "$id, $b, user_id INT UNSIGNED NOT NULL, opening $m, opened_at DATETIME NOT NULL, closed_at DATETIME NULL, closed_by INT UNSIGNED NULL, expected DECIMAL(12,2) NULL, counted DECIMAL(12,2) NULL, notes VARCHAR(255) NOT NULL DEFAULT '', KEY (business_id,closed_at)",
     'orders' => "$id, $b, number INT UNSIGNED NOT NULL, type VARCHAR(10) NOT NULL DEFAULT 'mesa', mesa_id INT UNSIGNED NULL, label VARCHAR(80) NOT NULL DEFAULT '', customer_id INT UNSIGNED NULL, split TINYINT NULL, user_id INT UNSIGNED NULL, status VARCHAR(10) NOT NULL DEFAULT 'abierta', subtotal $m, discount $m, charges $m, tip $m, total $m, void_reason VARCHAR(255) NOT NULL DEFAULT '', opened_at DATETIME NOT NULL, closed_at DATETIME NULL, KEY (business_id,status), KEY (business_id,closed_at), KEY (mesa_id,status)",
-    'events' => "$id, $b, order_id INT UNSIGNED NOT NULL UNIQUE, title VARCHAR(80) NOT NULL, date DATE NOT NULL, time TIME NULL, mode VARCHAR(10) NOT NULL DEFAULT 'recoger', phone VARCHAR(40) NOT NULL DEFAULT '', address VARCHAR(255) NOT NULL DEFAULT '', people INT UNSIGNED NULL, prep VARCHAR(500) NOT NULL DEFAULT '', notes VARCHAR(500) NOT NULL DEFAULT '', photo VARCHAR(60) NULL, remind_days TINYINT NOT NULL DEFAULT 1, status VARCHAR(12) NOT NULL DEFAULT 'programado', notified TEXT NOT NULL, delivered_at DATETIME NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,status,date), KEY (business_id,date)",
+    'events' => "$id, $b, order_id INT UNSIGNED NOT NULL UNIQUE, title VARCHAR(80) NOT NULL, date DATE NOT NULL, time TIME NULL, mode VARCHAR(10) NOT NULL DEFAULT 'recoger', phone VARCHAR(40) NOT NULL DEFAULT '', address VARCHAR(255) NOT NULL DEFAULT '', people INT UNSIGNED NULL, prep VARCHAR(500) NOT NULL DEFAULT '', notes VARCHAR(500) NOT NULL DEFAULT '', photo VARCHAR(60) NULL, token CHAR(32) NOT NULL DEFAULT '', valid_until DATE NULL, terms VARCHAR(1000) NOT NULL DEFAULT '', accepted_at DATETIME NULL, accepted_total DECIMAL(12,2) NULL, remind_days TINYINT NOT NULL DEFAULT 1, status VARCHAR(12) NOT NULL DEFAULT 'pendiente', notified TEXT NOT NULL, delivered_at DATETIME NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,status,date), KEY (business_id,date), KEY (token)",
+    'event_images' => "$id, $b, event_id INT UNSIGNED NOT NULL, file VARCHAR(60) NOT NULL, KEY (event_id), KEY (file)",
     'event_dues' => "$id, $b, event_id INT UNSIGNED NOT NULL, date DATE NOT NULL, amount $m, KEY (event_id), KEY (business_id)",
     'order_guests' => "$id, order_id INT UNSIGNED NOT NULL, name VARCHAR(40) NOT NULL, token CHAR(32) NOT NULL DEFAULT '', color TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY (order_id)",
     'order_items' => "$id, order_id INT UNSIGNED NOT NULL, product_id INT UNSIGNED NOT NULL, variant_id INT UNSIGNED NULL, units DECIMAL(12,2) NOT NULL DEFAULT 1, guest_id INT UNSIGNED NULL, name VARCHAR(190) NOT NULL, qty $m, price $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, notes VARCHAR(160) NOT NULL DEFAULT '', togo TINYINT NOT NULL DEFAULT 0, status VARCHAR(15) NOT NULL, stocked TINYINT NOT NULL DEFAULT 0, source VARCHAR(5) NOT NULL DEFAULT 'staff', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, sent_at DATETIME NULL, KEY (order_id), KEY (status), KEY (product_id)",
@@ -52,8 +53,14 @@ function migrate() {
         6 => ['ALTER TABLE orders ADD split TINYINT NULL AFTER customer_id'],
         9 => ['ALTER TABLE products ADD supplier_id INT UNSIGNED NULL AFTER category_id'],
         11 => ["ALTER TABLE users ADD nav VARCHAR(255) NOT NULL DEFAULT '' AFTER role_id"]];
+    $evc = "ALTER TABLE events ADD token CHAR(32) NOT NULL DEFAULT '' AFTER photo, ADD valid_until DATE NULL AFTER token, ADD terms VARCHAR(1000) NOT NULL DEFAULT '' AFTER valid_until, ADD accepted_at DATETIME NULL AFTER terms, ADD accepted_total DECIMAL(12,2) NULL AFTER accepted_at, ALTER status SET DEFAULT 'pendiente', ADD KEY (token)";
     $from = (int)val("SELECT v FROM settings WHERE k='schema'");
     foreach ($steps as $v => $sqls) if ($from && $from < $v) foreach ($sqls as $s) db()->exec($s);
+    if ($from && $from < 12) { // cotizaciones: enlace para el cliente y varias imágenes
+        if (!val("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='events' AND column_name='token'")) db()->exec($evc);
+        q('INSERT INTO event_images (business_id,event_id,file) SELECT business_id,id,photo FROM events WHERE photo IS NOT NULL'); q('UPDATE events SET photo=NULL');
+    }
+    foreach (rows("SELECT id FROM events WHERE token=''") as $x) q('UPDATE events SET token=? WHERE id=?', [token(), $x['id']]);
     if ($from && $from < 5) { // los usuarios que ya existían pasan a los roles editables
         foreach (DEFAULT_ROLES as $n => $f) q('INSERT INTO roles (business_id,name,perms) SELECT id,?,? FROM businesses', [$n, $f]);
         q("UPDATE users u JOIN roles r ON r.business_id=u.business_id AND r.name=(CASE u.role WHEN 'cajero' THEN 'Cajero' WHEN 'mesero' THEN 'Mesero' WHEN 'cocina' THEN 'Cocina' END) SET u.role_id=r.id, u.role='personal'");

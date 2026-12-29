@@ -1,7 +1,7 @@
 <?php
 defined('APP') || exit; require_once ROOT . '/app/events.php';
 $id = (int)g('id'); order_guard($id); $o = $id ? order_state($id) : null; $type = $o ? $o['type'] : 'mostrador';
-$evt = null; if ($o && $type === 'evento') { $e = event_of($o['id']); if ($o['status'] !== 'abierta') go(url('eventos', ['id' => $e['id']])); $evt = ['id' => (int)$e['id'], 'title' => $e['title'], 'when' => ucfirst(event_when($e)), 'due' => event_next_due(event_plan($e, cents($o['total']), cents($o['paid']))) / 100, 'sent' => $e['status'] === 'entregado', 'pay' => g('cobrar') !== '']; }
+$evt = null; if ($o && $type === 'evento') { $e = event_of($o['id']); if ($o['status'] !== 'abierta') go(url('eventos', ['id' => $e['id']])); $evt = ['id' => (int)$e['id'], 'title' => $e['title'], 'when' => ucfirst(event_when($e)), 'due' => event_next_due(event_plan($e, cents($o['total']), cents($o['paid']))) / 100, 'sent' => $e['status'] === 'entregado', 'quote' => $e['status'] === 'pendiente', 'pay' => g('cobrar') !== '' && $e['status'] !== 'pendiente']; }
 $mesa = null; $libre = !$o && g('libre') && can('libre');
 if (!$o && ($m = (int)g('mesa'))) { $mesa = own('mesas', $m); if ($x = val("SELECT id FROM orders WHERE mesa_id=? AND status='abierta' ORDER BY id LIMIT 1", [$m])) go(url('orden', ['id' => $x])); }
 page_top($evt ? 'Productos del evento' : ($mesa ? $mesa['name'] : ($o ? ($o['mesa'] ?: 'Pedido #' . $o['number']) : ($libre ? 'Venta libre' : 'Vender'))), $evt ? 'eventos' : ($mesa || ($o && $o['mesa_id']) ? 'mesas' : 'orden'), '<a class="btn" href="' . ($evt ? url('eventos', ['id' => $evt['id']]) : url($o && $o['status'] !== 'abierta' && can('ventas') ? 'ventas' : 'mesas')) . '">' . icon('back') . '<span>Volver</span></a>');

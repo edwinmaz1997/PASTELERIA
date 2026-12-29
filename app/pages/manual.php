@@ -16,7 +16,7 @@ foreach ($S as $x) {
     echo '<section class="msec" id="m-' . $x['id'] . '"><header>' . icon($x['icon']) . '<div><h2>' . h($x['title']) . '</h2>' . ($x['intro'] ? '<p>' . $f($x['intro']) . '</p>' : '') . '</div>' . ($x['url'] && !$rol ? '<a class="btn sm noprint" href="' . h($x['url']) . '">Abrir</a>' : '') . '</header>';
     foreach ($x['topics'] as $t) {
         echo '<details><summary>' . h($t['t']) . icon('down') . '</summary><div class="mcon">' . ($t['d'] ? '<p>' . $f($t['d']) . '</p>' : '');
-        if ($t['s']) { $ul = in_array($t['t'], ['Moverte por el menú', 'Instalarlo como aplicación', 'Qué avisa', 'Recordatorios', 'Entender el plano', 'Durante el turno', 'Pantalla de inicio', 'Menú QR y pagos', 'Controlar existencias', 'Editar o eliminar', 'Consultar ventas'], true); echo '<ol' . ($ul ? ' class="dots"' : '') . '>'; /* sin números cuando no son pasos */ foreach ($t['s'] as $s) echo '<li><span>' . $f($s) . '</span></li>'; echo '</ol>'; }
+        if ($t['s']) { $ul = in_array($t['t'], ['Moverte por el menú', 'Instalarlo como aplicación', 'Qué avisa', 'Recordatorios', 'Cómo avanza un evento', 'Entender el plano', 'Durante el turno', 'Pantalla de inicio', 'Menú QR y pagos', 'Controlar existencias', 'Editar o eliminar', 'Consultar ventas'], true); echo '<ol' . ($ul ? ' class="dots"' : '') . '>'; /* sin números cuando no son pasos */ foreach ($t['s'] as $s) echo '<li><span>' . $f($s) . '</span></li>'; echo '</ol>'; }
         if ($t['n']) { echo '<ul class="mnote">'; foreach ($t['n'] as $s) echo '<li>' . $f($s) . '</li>'; echo '</ul>'; }
         echo '</div></details>';
     }

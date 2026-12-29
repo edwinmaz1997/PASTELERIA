@@ -18,6 +18,7 @@ session_write_close(); // las consultas periódicas no deben bloquear otras pest
 
 /* Un evento se maneja en su pantalla: aquí solo se editan sus productos y se cobra */
 if ($oid && !in_array($a, ['send', 'item_cancel', 'order_edit', 'charge_add', 'charge_del', 'pay'], true) && val("SELECT 1 FROM orders WHERE id=? AND business_id=? AND type='evento'", [$oid, $bid])) fail('Esto se hace desde la pantalla del evento.');
+if ($a === 'pay' && val("SELECT 1 FROM events WHERE order_id=? AND business_id=? AND status='pendiente'", [$oid, $bid])) fail('Confirma el evento antes de registrar pagos.');
 
 switch ($a) {
 case 'alerts': events_remind($B); out(alerts_feed());
@@ -176,7 +177,7 @@ case 'void':
 case 'call_done': need('mesas'); q('UPDATE calls SET done=1 WHERE id=? AND business_id=?', [(int)p('id'), $bid]); alerts_done('call_id=?', [(int)p('id')]); out([]);
 case 'kitchen':
     need('cocina');
-    out(['items' => rows("SELECT i.id,i.order_id,i.name,i.qty,i.notes,i.togo,i.status,i.sent_at,o.number,o.type,o.label,m.name mesa,g.name guest,e.date ev_date,e.time ev_time,e.prep ev_prep,e.photo ev_photo, TIMESTAMPDIFF(MINUTE,i.sent_at,NOW()) mins
+    out(['items' => rows("SELECT i.id,i.order_id,i.name,i.qty,i.notes,i.togo,i.status,i.sent_at,o.number,o.type,o.label,m.name mesa,g.name guest,e.date ev_date,e.time ev_time,e.prep ev_prep,(SELECT GROUP_CONCAT(x.file ORDER BY x.id) FROM event_images x WHERE x.event_id=e.id) ev_photo, TIMESTAMPDIFF(MINUTE,i.sent_at,NOW()) mins
         FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN mesas m ON m.id=o.mesa_id LEFT JOIN order_guests g ON g.id=i.guest_id LEFT JOIN events e ON e.order_id=o.id
         WHERE o.business_id=? AND o.status='abierta' AND i.status IN ('pendiente','preparando','listo') AND (i.sent_at>DATE_SUB(NOW(),INTERVAL 18 HOUR) OR o.type='evento') ORDER BY i.sent_at,i.id", [$bid])]);
 case 'kitchen_set':

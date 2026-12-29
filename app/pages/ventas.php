@@ -2,7 +2,7 @@
 defined('APP') || exit;
 [$de, $al] = is_owner() ? get_range('today') : [date('Y-m-d'), date('Y-m-d')]; /* el personal solo ve el día */ $st = in_array(g('st'), ['cobrada', 'anulada', 'abierta'], true) ? g('st') : ''; $s = trim(g('s'), "# ");
 page_top(is_owner() ? 'Ventas' : 'Ventas de hoy', 'ventas', '<a class="btn pri" href="' . url('orden') . '">' . icon('plus') . '<span>Venta rápida</span></a>'); if (is_owner()) echo daterange($de, $al);
-$a = [$B['id'], $de . ' 00:00:00', $al . ' 23:59:59']; $w = "o.business_id=? AND COALESCE(o.closed_at,o.opened_at) BETWEEN ? AND ? AND o.status<>'descartada' AND NOT (o.status='anulada' AND o.total=0)" . (is_owner() ? '' : " AND o.type<>'evento'");
+$a = [$B['id'], $de . ' 00:00:00', $al . ' 23:59:59']; $w = "o.business_id=? AND COALESCE(o.closed_at,o.opened_at) BETWEEN ? AND ? AND o.status<>'descartada' AND NOT (o.status='anulada' AND o.total=0) AND NOT EXISTS (SELECT 1 FROM events e WHERE e.order_id=o.id AND e.status IN ('pendiente','rechazado'))" . (is_owner() ? '' : " AND o.type<>'evento'");
 $t = row("SELECT COUNT(*) n, COALESCE(SUM(total),0) t, COALESCE(SUM(tip),0) p FROM orders o WHERE $w AND o.status='cobrada'", $a);
 echo '<div class="figs"><div class="fig main"><span>Vendido</span><b>' . money($t['t']) . '</b></div><div class="fig"><span>Ventas</span><b>' . $t['n'] . '</b></div><div class="fig"><span>Promedio por venta</span><b>' . money($t['n'] ? $t['t'] / $t['n'] : 0) . '</b></div><div class="fig"><span>Propinas</span><b>' . money($t['p']) . '</b></div></div>';
 if ($st) { $w .= ' AND o.status=?'; $a[] = $st; } if ($s !== '') { $w .= ' AND (o.number=? OR c.name LIKE ? OR o.label LIKE ?)'; array_push($a, (int)$s, "%$s%", "%$s%"); }
