@@ -57,7 +57,7 @@ case 'item_cancel':
     out(['order' => order_state($oid)]);
 case 'item_assign':
     need('orden');
-    tx(function () use ($oid) { $o = order_open($oid); assign_item($o, order_item($o, p('item_id')), (int)p('guest_id'), p('qty') !== '' ? num(p('qty'), 0.01) : null); });
+    tx(function () use ($oid) { $o = order_open($oid); $i = order_item($o, p('item_id')); assign_item($o, $i, isset($_POST['guest_id']) ? (int)p('guest_id') : (int)$i['guest_id'], p('qty') !== '' ? num(p('qty'), 0.01) : null, isset($_POST['togo']) ? p('togo') === '1' : null); });
     out(['order' => order_state($oid)]);
 case 'item_served':
     need('orden');
@@ -146,7 +146,7 @@ case 'void':
 case 'call_done': need('mesas'); q('UPDATE calls SET done=1 WHERE id=? AND business_id=?', [(int)p('id'), $bid]); out([]);
 case 'kitchen':
     need('cocina');
-    out(['items' => rows("SELECT i.id,i.order_id,i.name,i.qty,i.notes,i.status,i.sent_at,o.number,o.type,o.label,m.name mesa,g.name guest, TIMESTAMPDIFF(MINUTE,i.sent_at,NOW()) mins
+    out(['items' => rows("SELECT i.id,i.order_id,i.name,i.qty,i.notes,i.togo,i.status,i.sent_at,o.number,o.type,o.label,m.name mesa,g.name guest, TIMESTAMPDIFF(MINUTE,i.sent_at,NOW()) mins
         FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN mesas m ON m.id=o.mesa_id LEFT JOIN order_guests g ON g.id=i.guest_id
         WHERE o.business_id=? AND o.status='abierta' AND i.status IN ('pendiente','preparando','listo') AND i.sent_at>DATE_SUB(NOW(),INTERVAL 18 HOUR) ORDER BY i.sent_at,i.id", [$bid])]);
 case 'kitchen_set':

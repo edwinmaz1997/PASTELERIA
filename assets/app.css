@@ -119,3 +119,7 @@ dialog{border:0;padding:0;color:inherit;background:var(--paper);max-width:none}d
 /* Variantes */
 .vu[hidden]{display:none!important}#vbox>strong{display:block}#vadd{margin-top:10px}.vrow{display:flex;gap:8px;align-items:end;padding:10px 0;border-bottom:1px solid var(--line)}.vrow .ib{margin-bottom:2px}.vrow .f{flex:1}.vrow .vn{flex:1.7}@media(max-width:560px){.vrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 42px}.vrow .vn{grid-column:1/4}.vrow .ib{grid-column:4;grid-row:1}}
 .amt small.de{display:inline;margin:0;font:500 13px Figtree}
+
+/* Destino de lo que se agrega: persona y mesa o llevar */
+#dest{margin-bottom:12px}#dest:empty{display:none}.dl{font-weight:700;font-size:14px;margin-bottom:4px}#dest .gchips{padding:2px 0 10px}#dest .gc{min-height:42px}#dest .gc[data-g="0"]{background:var(--paper)}.tgs{margin-bottom:4px}.tgs button{display:inline-flex;align-items:center;justify-content:center;gap:7px}#dest .tgs{background:#dbe3ec;max-width:440px}.tgs .ic{width:19px;height:19px}
+@media(max-width:860px){.addb.mclose{display:flex;width:100%}}
