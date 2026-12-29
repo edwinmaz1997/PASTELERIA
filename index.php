@@ -1,2 +1,2 @@
 <?php
-echo 'Pasteleria POS - deploy OK';
+echo 'Pasteleria POS - deploy OK (PHP ' . PHP_VERSION . ')';
