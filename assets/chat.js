@@ -1,0 +1,5 @@
+/* Mensajes entre el negocio y el cliente de una cotización. La misma pieza sirve en los dos lados. */
+$$('[data-chat]').forEach(box=>{const url=box.dataset.chat,l=$('.chl',box),f=$('.chf',box),post=url.replace('event_chat','event_msg');let last='',first=1;
+const draw=r=>{const s=JSON.stringify(r.msgs);if(s===last)return;last=s;const end=first||l.scrollHeight-l.scrollTop-l.clientHeight<60;l.innerHTML=r.msgs.map(m=>`<div class="msg${m.me?' me':''}"><p>${esc(m.body).replace(/\n/g,'<br>')}</p><small>${esc(m.at)}${m.me&&m.seen?', visto':''}</small></div>`).join('')||'<p class="mute che">Todavía no hay mensajes.</p>';if(end)l.scrollTop=l.scrollHeight;first=0};
+poll(async()=>{const r=await call(url,null,1);if(r)draw(r)},8000);if(!f)return;const t=$('textarea',f);let busy=0;
+f.addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const v=t.value.trim();if(!v||busy)return;busy=1;const b=$('button',f);b.disabled=true;const r=await call(post,{body:v});busy=0;b.disabled=false;if(r){t.value='';first=1;draw(r)}t.focus()})});

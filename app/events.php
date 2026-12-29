@@ -1,7 +1,7 @@
 <?php
 defined('APP') || exit; require_once __DIR__ . '/orders.php';
 /* Eventos programados. Cada evento tiene su pedido (orders.type='evento'), así los cobros, la caja y los reportes son los mismos de una venta.
-   Empieza pendiente (cotización) y pasa a programado al confirmarla. Antes de prepararse sus productos no descuentan existencia; la descuentan al ir a cocina o al entregarse. La venta se cierra cuando está entregado y pagado. */
+   Empieza pendiente (cotización) y pasa a programado al confirmarla. Sus productos descuentan existencia al entregarse y nunca pasan por la pantalla de Cocina. La venta se cierra cuando está entregado y pagado. */
 const EV_MODES = ['recoger' => 'El cliente lo recoge', 'domicilio' => 'Entrega a domicilio', 'lugar' => 'Se atiende en el lugar', 'local' => 'Es en el negocio'];
 
 /* Lo mismo, dicho al cliente */
@@ -32,20 +32,10 @@ function event_short($oid) {
     return rows("SELECT p.name, p.stock, SUM(i.qty*i.units) need FROM order_items i JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND i.status='programado' AND i.stocked=0 AND p.track_stock=1 AND p.type='estandar' GROUP BY p.id,p.name,p.stock HAVING need>p.stock", [$oid]);
 }
 function event_item_out($o, $i) { return $i['product_id'] && !$i['stocked'] && stock_move($i['product_id'], -round($i['qty'] * $i['units'], 2), 'venta', 'Evento #' . $o['number']) ? 1 : (int)$i['stocked']; }
-function event_kitchen($o) {
-    if (event_of($o['id'])['status'] !== 'programado') fail('Confirma el evento antes de enviarlo a cocina.');
-    $n = 0; $now = date('Y-m-d H:i:s');
-    foreach (rows("SELECT i.*, p.kitchen FROM order_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.order_id=? AND i.status='programado' ORDER BY i.id", [$o['id']]) as $i) {
-        if ($i['source'] !== 'libre' && !$i['kitchen']) continue;
-        q("UPDATE order_items SET status='pendiente', stocked=?, sent_at=? WHERE id=?", [event_item_out($o, $i), $now, $i['id']]); $n++;
-    }
-    if (!$n) fail('No hay productos para enviar a cocina. Solo se envían las líneas escritas a mano y los productos que tienen activado "Enviar a cocina".');
-    return $n;
-}
 function event_deliver($e, $o) {
     if ($e['status'] === 'pendiente') fail('Confirma el evento antes de entregarlo.'); if ($e['status'] !== 'programado') fail('Este evento ya no está programado.');
     if (!val("SELECT 1 FROM order_items WHERE order_id=? AND status<>'cancelado' LIMIT 1", [$o['id']])) fail('Agrega los productos del evento antes de marcarlo como entregado.');
-    foreach (rows("SELECT * FROM order_items WHERE order_id=? AND status IN ('programado','pendiente','preparando','listo') ORDER BY id", [$o['id']]) as $i) q("UPDATE order_items SET status='entregado', stocked=? WHERE id=?", [event_item_out($o, $i), $i['id']]);
+    foreach (rows("SELECT * FROM order_items WHERE order_id=? AND status='programado' ORDER BY id", [$o['id']]) as $i) q("UPDATE order_items SET status='entregado', stocked=? WHERE id=?", [event_item_out($o, $i), $i['id']]);
     q("UPDATE events SET status='entregado', delivered_at=NOW() WHERE id=?", [$e['id']]); alerts_done("kind='evento' AND order_id=?", [$o['id']]);
     return close_if_paid($o, recalc($o['id']) === 0);
 }
@@ -74,6 +64,21 @@ function event_cancel($e, $o, $keep, $reason) {
     q('UPDATE events SET status=? WHERE id=?', [$quote ? 'rechazado' : 'cancelado', $e['id']]); close_calls($o); return [$keep, $paid];
 }
 
+/* ---------- Mensajes con el cliente ---------- */
+function event_chat_open($e) { return in_array($e['status'], ['pendiente', 'programado'], true); }
+/* Mensajes del evento. Quien los lee marca como vistos los de la otra parte. */
+function event_msgs($e, $reader) {
+    q('UPDATE event_msgs SET seen=1 WHERE event_id=? AND who<>? AND seen=0', [$e['id'], $reader]); if ($reader === 'negocio') alerts_done("kind='evento' AND order_id=? AND title LIKE '%escribió sobre%'", [$e['order_id']]);
+    return array_map(function ($m) use ($reader) { return ['id' => (int)$m['id'], 'me' => $m['who'] === $reader, 'body' => $m['body'], 'at' => substr($m['created_at'], 0, 10) === date('Y-m-d') ? date('H:i', strtotime($m['created_at'])) : dt($m['created_at']), 'seen' => (int)$m['seen']]; }, rows('SELECT * FROM event_msgs WHERE event_id=? ORDER BY id', [$e['id']]));
+}
+function event_say($e, $who, $body) {
+    if (!event_chat_open($e)) fail('Este evento ya no recibe mensajes.'); $body = trim(preg_replace("/\n{3,}/", "\n\n", str_replace("\r", '', (string)$body))); if ($body === '') fail('Escribe tu mensaje.'); if (mb_strlen($body) > 1000) fail('El mensaje es muy largo. Usa menos de 1000 letras.');
+    if ((int)val('SELECT COUNT(*) FROM event_msgs WHERE event_id=?', [$e['id']]) >= 300) fail('Esta conversación ya tiene demasiados mensajes. Continúen por teléfono.');
+    ins('event_msgs', ['business_id' => $e['business_id'], 'event_id' => $e['id'], 'who' => $who, 'body' => $body, 'user_id' => $who === 'negocio' ? user()['id'] : null, 'created_at' => date('Y-m-d H:i:s')]);
+}
+/* Panel del chat; assets/chat.js lo llena */
+function event_chat_box($url, $open, $ph) { return '<div class="chat" data-chat="' . h($url) . '"><div class="chl" role="log" aria-live="polite" tabindex="0" aria-label="Mensajes"></div>' . ($open ? '<form class="chf"><textarea rows="2" maxlength="1000" placeholder="' . h($ph) . '" aria-label="Mensaje" required></textarea><button class="btn pri">Enviar</button></form>' : '') . '</div>'; }
+
 /* ---------- Recordatorios ---------- */
 /* Marca el recordatorio como enviado; false si ya lo estaba (aunque dos personas consulten a la vez) */
 function event_once($e, $key) { return q('UPDATE events SET notified=CONCAT(notified,?) WHERE id=? AND FIND_IN_SET(?,notified)=0', [$key . ',', $e['id'], $key])->rowCount() === 1; }
@@ -92,7 +97,7 @@ function event_due_notes($e) {
     } elseif ($e['status'] === 'entregado' && $left && $e['delivered_at'] && ($k = -event_days(substr($e['delivered_at'], 0, 10))) > 0) $R[] = ['s' . (int)floor(($k - 1) / 7), 'Entregado con saldo de ' . $m($left), $who . $e['title']];
     return $R;
 }
-function event_rows($w) { return "SELECT e.*, o.number, o.total, o.status ostatus, o.subtotal, c.name customer, c.phone cphone, (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.order_id=o.id AND p.status='confirmado') paid FROM events e JOIN orders o ON o.id=e.order_id LEFT JOIN customers c ON c.id=o.customer_id WHERE $w"; }
+function event_rows($w) { return "SELECT e.*, o.number, o.total, o.status ostatus, o.subtotal, c.name customer, c.phone cphone, (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.order_id=o.id AND p.status='confirmado') paid, (SELECT COUNT(*) FROM event_msgs m WHERE m.event_id=e.id AND m.who='cliente' AND m.seen=0) unread FROM events e JOIN orders o ON o.id=e.order_id LEFT JOIN customers c ON c.id=o.customer_id WHERE $w"; }
 /* Lo llama cualquier pantalla abierta del negocio y cron.php. Revisa cada 5 minutos, de 7 de la mañana a 9 de la noche. */
 function events_remind($biz) {
     global $B; $h = (int)date('G'); if ($h < 7 || $h >= 21) return; $k = 'evrem_' . (int)$biz['id']; if (time() - (int)pset($k, 0) < 300) return; pset_save($k, time());

@@ -81,7 +81,7 @@ function add_items($o, $lines, $source, $auto) {
 }
 function accept_item($o, $it, $now = null) {
     if ($it['status'] !== 'por_confirmar') return;
-    $k = val('SELECT kitchen FROM products WHERE id=?', [$it['product_id']]);
+    $k = $o['type'] !== 'evento' && val('SELECT kitchen FROM products WHERE id=?', [$it['product_id']]); // los eventos no pasan por cocina
     $s = stock_move($it['product_id'], -round($it['qty'] * $it['units'], 2), 'venta', 'Pedido #' . $o['number']);
     q('UPDATE order_items SET status=?, stocked=?, sent_at=? WHERE id=?', [$k ? 'pendiente' : 'entregado', $s ? 1 : 0, $now ?: date('Y-m-d H:i:s'), $it['id']]);
 }

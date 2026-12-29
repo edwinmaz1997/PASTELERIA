@@ -37,9 +37,11 @@ function quote_pdf($e, $S) {
         if (count($dues) > 1 || ($dues && !reset($dues)['rest'])) { $p->title('Pagos'); $p->SetFont('Helvetica', '', 10.5); foreach ($dues as $x) { $p->Cell($W - 40, 6, pt(ucfirst(event_day($x['date'])) . ($x['rest'] ? ', el día del evento' : '')), 0, 0); $p->Cell(40, 6, pt(money(($q ? $x['amount'] : $x['due']) / 100)), 0, 1, 'R'); } }
         if (trim($e['terms']) !== '') { $p->title('Condiciones'); $p->SetFont('Helvetica', '', 10.5); $p->MultiCell(0, 5.5, pt($e['terms']), 0, 'L'); }
         if (trim((string)$B['bank_info']) !== '' && $S['left'] > 0) { $p->title('Datos para el pago'); $p->SetFont('Helvetica', '', 10.5); $p->MultiCell(0, 5.5, pt($B['bank_info']), 0, 'L'); }
-        /* imágenes: dos por fila, sin recortarlas */
+        /* imágenes: dos por fila */
         $G = []; foreach (event_images($e['id']) as $x) if ($l = pdf_jpg(ROOT . '/uploads/private/' . $x['file'], 1000, $tmp)) $G[] = $l;
-        if ($G) { $w = count($G) === 1 ? 120 : ($W - 6) / 2; foreach (array_chunk($G, 2) as $n => $r) { $hs = array_map(function ($l) use ($w) { $k = min($w / $l[1], 100 / $l[2]); return [$l[1] * $k, $l[2] * $k]; }, $r); $m = max(array_column($hs, 1)); $p->room($m + ($n ? 6 : 18)); if (!$n) { $p->title('Imágenes'); $p->Ln(1); } $y = $p->GetY(); foreach ($r as $i => $l) $p->Image($l[0], 16 + $i * ($w + 6), $y, $hs[$i][0], $hs[$i][1], 'JPG'); $p->SetY($y + $m + 6); } }
+        if ($G) { $bw = ($W - 6) / 2; $bh = 74; foreach (array_chunk($G, 2) as $n => $r) { // todas en un cuadro del mismo tamaño, completas y centradas
+            $p->room($bh + ($n ? 6 : 19)); if (!$n) { $p->title('Imágenes'); $p->Ln(1); } $y = $p->GetY(); $p->SetFillColor(241, 244, 248);
+            foreach ($r as $i => $l) { $x = 16 + $i * ($bw + 6); $k = min($bw / $l[1], $bh / $l[2]); $p->Rect($x, $y, $bw, $bh, 'F'); $p->Image($l[0], $x + ($bw - $l[1] * $k) / 2, $y + ($bh - $l[2] * $k) / 2, $l[1] * $k, $l[2] * $k, 'JPG'); } $p->SetY($y + $bh + 6); } }
         return $p->Output('S');
     } finally { foreach ($tmp as $f) @unlink($f); }
 }

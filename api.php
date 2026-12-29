@@ -6,7 +6,7 @@ require __DIR__ . '/app/events.php';
 if (!user()) { http_response_code(401); out(['ok' => false, 'error' => 'Tu sesión terminó. Vuelve a entrar.', 'login' => true]); }
 $B = business(); if (!$B) fail('Elige un negocio.');
 if (!is_super() && !membership_ok($B)) fail('La membresía está vencida.');
-$a = g('a'); $gets = ['mesas', 'order', 'kitchen', 'alerts'];
+$a = g('a'); $gets = ['mesas', 'order', 'kitchen', 'alerts', 'event_chat'];
 if (!in_array($a, $gets, true)) { if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Solicitud no válida.'); csrf_check(); }
 $bid = $B['id']; $oid = (int)p('order_id', 0);
 if ($a === 'push_sub') { /* este dispositivo recibe avisos para el usuario que está dentro */
@@ -25,6 +25,8 @@ case 'alerts': events_remind($B); out(alerts_feed());
 case 'alert_done': /* 0 = todos los que puede ver */
     $ks = []; foreach (ALERT_KINDS as $n => $x) if (can($x[0])) $ks[] = $n; if (!$ks) out([]); $in = implode(',', array_fill(0, count($ks), '?')); $id = (int)p('id');
     q("UPDATE calls c JOIN alerts x ON x.call_id=c.id SET c.done=1 WHERE x.business_id=? AND x.done=0 AND x.kind IN ($in)" . ($id ? ' AND x.id=' . $id : ''), array_merge([$bid], $ks)); alerts_done("kind IN ($in)" . ($id ? ' AND id=' . $id : ''), $ks); out([]);
+case 'event_chat': case 'event_msg': /* mensajes con el cliente de una cotización; solo el propietario */
+    if (!is_owner()) fail('Tu usuario no tiene permiso para esto.'); $e = own('events', g('id')); if ($a === 'event_msg') event_say($e, 'negocio', p('body')); out(['msgs' => event_msgs($e, 'negocio')]);
 case 'mesas':
     need('mesas');
     $ord = []; $loose = [];
@@ -177,16 +179,16 @@ case 'void':
 case 'call_done': need('mesas'); q('UPDATE calls SET done=1 WHERE id=? AND business_id=?', [(int)p('id'), $bid]); alerts_done('call_id=?', [(int)p('id')]); out([]);
 case 'kitchen':
     need('cocina');
-    out(['items' => rows("SELECT i.id,i.order_id,i.name,i.qty,i.notes,i.togo,i.status,i.sent_at,o.number,o.type,o.label,m.name mesa,g.name guest,e.date ev_date,e.time ev_time,e.prep ev_prep,(SELECT GROUP_CONCAT(x.file ORDER BY x.id) FROM event_images x WHERE x.event_id=e.id) ev_photo, TIMESTAMPDIFF(MINUTE,i.sent_at,NOW()) mins
-        FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN mesas m ON m.id=o.mesa_id LEFT JOIN order_guests g ON g.id=i.guest_id LEFT JOIN events e ON e.order_id=o.id
-        WHERE o.business_id=? AND o.status='abierta' AND i.status IN ('pendiente','preparando','listo') AND (i.sent_at>DATE_SUB(NOW(),INTERVAL 18 HOUR) OR o.type='evento') ORDER BY i.sent_at,i.id", [$bid])]);
+    out(['items' => rows("SELECT i.id,i.order_id,i.name,i.qty,i.notes,i.togo,i.status,i.sent_at,o.number,o.type,o.label,m.name mesa,g.name guest, TIMESTAMPDIFF(MINUTE,i.sent_at,NOW()) mins
+        FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN mesas m ON m.id=o.mesa_id LEFT JOIN order_guests g ON g.id=i.guest_id
+        WHERE o.business_id=? AND o.status='abierta' AND i.status IN ('pendiente','preparando','listo') AND o.type<>'evento' AND i.sent_at>DATE_SUB(NOW(),INTERVAL 18 HOUR) ORDER BY i.sent_at,i.id", [$bid])]);
 case 'kitchen_set':
     need('cocina'); $s = p('status'); if (!in_array($s, ['pendiente', 'preparando', 'listo', 'entregado'], true)) fail('Estado no válido.');
     $ids = array_slice(array_map('intval', json_decode(p('items', '[]'), true) ?: []), 0, 200); if (!$ids) out([]);
     tx(function () use ($ids, $s, $bid) {
-        $in = implode(',', $ids); $rs = rows("SELECT i.id,i.name,i.qty,i.status,o.id oid,o.type,o.mesa_id,COALESCE(m.name,NULLIF(o.label,''),CONCAT('Pedido #',o.number)) t FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN mesas m ON m.id=o.mesa_id WHERE i.id IN ($in) AND o.business_id=? AND i.status IN ('pendiente','preparando','listo')", [$bid]); $new = [];
+        $in = implode(',', $ids); $rs = rows("SELECT i.id,i.name,i.qty,i.status,o.id oid,o.mesa_id,COALESCE(m.name,NULLIF(o.label,''),CONCAT('Pedido #',o.number)) t FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN mesas m ON m.id=o.mesa_id WHERE i.id IN ($in) AND o.business_id=? AND o.type<>'evento' AND i.status IN ('pendiente','preparando','listo')", [$bid]); $new = [];
         foreach ($rs as $x) { q('UPDATE order_items SET status=? WHERE id=?', [$s, $x['id']]); if ($s === 'listo' && $x['status'] !== 'listo') $new[$x['oid']][] = $x; if ($s === 'entregado') alerts_done("kind='listo' AND order_id=?", [$x['oid']]); }
-        foreach ($new as $o => $l) notify($l[0]['type'] === 'evento' ? 'evento' : 'listo', $l[0]['t'] . ($l[0]['type'] === 'evento' ? ': cocina terminó' : ': listo para servir'), implode(', ', array_map(function ($x) { return qty($x['qty']) . ' ' . $x['name']; }, $l)), $o, $l[0]['mesa_id']);
+        foreach ($new as $o => $l) notify('listo', $l[0]['t'] . ': listo para servir', implode(', ', array_map(function ($x) { return qty($x['qty']) . ' ' . $x['name']; }, $l)), $o, $l[0]['mesa_id']);
     });
     out([]);
 }
