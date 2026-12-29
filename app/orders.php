@@ -55,6 +55,11 @@ function add_items($o, $lines, $source, $auto) {
     if (count($lines) > 80) fail('Son demasiados productos en un solo envío.');
     $now = date('Y-m-d H:i:s'); $gs = array_column(rows('SELECT id FROM order_guests WHERE order_id=?', [$o['id']]), 'id'); $need = [];
     foreach ($lines as $l) {
+        if ($source === 'staff' && !empty($l['libre'])) { /* venta libre: texto, cantidad y precio escritos a mano; no toca el catálogo ni la existencia */
+            need('libre'); $n = cut($l['name'] ?? '', 120); if ($n === '') fail('Escribe qué se vende en cada línea.'); $g = (int)($l['guest_id'] ?? 0); if ($g && !in_array($g, $gs)) $g = 0;
+            ins('order_items', ['order_id' => $o['id'], 'product_id' => 0, 'guest_id' => $g ?: null, 'name' => $n, 'qty' => round(num($l['qty'] ?? 0, 0.01, 9999), 2), 'price' => dec(cents(num($l['price'] ?? 0, 0, 9999999))), 'cost' => num(($l['cost'] ?? '') === '' ? 0 : $l['cost'], 0, 9999999), 'notes' => cut($l['notes'] ?? '', 160), 'togo' => !empty($l['togo']) ? 1 : 0, 'status' => 'entregado', 'source' => 'libre', 'user_id' => user()['id'] ?? null, 'created_at' => $now, 'sent_at' => $now]);
+            continue;
+        }
         $p = row('SELECT * FROM products WHERE id=? AND business_id=? AND active=1', [(int)($l['product_id'] ?? 0), $B['id']]);
         if (!$p || !$p['available'] || ($source === 'qr' && !$p['in_menu'])) fail(($p ? $p['name'] : 'Un producto') . ' ya no está disponible.');
         $qty = $source === 'qr' ? (float)(int)num($l['qty'] ?? 0, 1, 50) : round(num($l['qty'] ?? 0, 0.01, 9999), 2);

@@ -172,6 +172,7 @@ const CYCLES = ['mensual' => ['Mensual', '+1 month'], 'trimestral' => ['Trimestr
 const FUNCS = [
     'pedidos' => ['Mesas y pedidos', 'Abrir mesas, agregar productos y enviar pedidos', ['mesas', 'orden']],
     'cobrar' => ['Cobrar', 'Registrar pagos, descuentos y otros cargos, y anular pedidos sin cobrar', ['cobrar']],
+    'libre' => ['Venta libre', 'Vender algo que no está en el catálogo, con precio escrito a mano', ['libre']],
     'cocina' => ['Cocina', 'Pantalla de pedidos por preparar', ['cocina']],
     'ventas' => ['Ventas del día', 'Solo las ventas y tickets de hoy. El historial completo es del propietario', ['ventas']],
     'anular' => ['Anular ventas cobradas', 'Devuelve la existencia y quita la venta', ['anular']],
@@ -185,7 +186,7 @@ const FUNCS = [
     'configuracion' => ['Mi negocio', 'Datos, colores, mesas, QR y cuenta bancaria. No incluye usuarios ni roles', ['configuracion']],
 ];
 /* Cobrar, anular y ver ventas se hacen desde la pantalla del pedido */
-function clean_funcs($l) { $l = array_values(array_intersect(array_keys(FUNCS), is_array($l) ? $l : [])); if (array_intersect(['cobrar', 'anular', 'ventas'], $l) && !in_array('pedidos', $l, true)) array_unshift($l, 'pedidos'); return $l; }
+function clean_funcs($l) { $l = array_values(array_intersect(array_keys(FUNCS), is_array($l) ? $l : [])); if (array_intersect(['cobrar', 'anular', 'ventas', 'libre'], $l) && !in_array('pedidos', $l, true)) array_unshift($l, 'pedidos'); return $l; }
 /* Usuario para entrar: un nombre corto o un correo. Se guarda en users.email. */
 function login_name($s) {
     $s = mb_strtolower(trim((string)$s)); if (strpos($s, '@') !== false) { if (!filter_var($s, FILTER_VALIDATE_EMAIL) || strlen($s) > 150) fail('El correo no es válido.'); return $s; }

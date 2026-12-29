@@ -16,7 +16,7 @@ $home = !$B ? 'admin' : (can('inicio') ? 'inicio' : '');
 if ($home === '') { $home = 'perfil'; foreach (['mesas', 'cocina', 'ventas', 'caja', 'productos', 'clientes', 'proveedores', 'compras', 'gastos', 'configuracion'] as $x) if (can($x)) { $home = $x; break; } }
 if ($P === '') go(url($home));
 $admin = ['admin', 'negocios', 'pagos', 'plataforma'];
-$biz = ['inicio', 'mesas', 'orden', 'cocina', 'ventas', 'caja', 'productos', 'clientes', 'proveedores', 'compras', 'gastos', 'reportes', 'configuracion', 'membresia'];
+$biz = ['inicio', 'mesas', 'orden', 'libre', 'cocina', 'ventas', 'caja', 'productos', 'clientes', 'proveedores', 'compras', 'gastos', 'reportes', 'configuracion', 'membresia'];
 if ($P !== 'perfil') {
     if (in_array($P, $admin, true)) { if (!is_super()) go('index.php'); $B = null; }
     elseif (in_array($P, $biz, true)) {
