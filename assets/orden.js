@@ -1,5 +1,5 @@
 /* Venta: pedido de mesa, para llevar o mostrador */
-const LIM=48;let lim=LIM;
+let lastKeyReady=false;const LIM=48;let lim=LIM;
 let O=DATA.order,D=[],G=0,TG=0,cat='',busy=0;
 const cart=$('#cart'),open=()=>!O||O.status==='abierta',gOf=i=>O&&O.guests.find(g=>g.id==i),gc=i=>{const g=gOf(i);return g?`--gc:var(--g${g.color})`:''};
 const cts=n=>Math.round(n*100),dTot=()=>D.reduce((s,l)=>s+cts(l.qty*l.price),0)/100,ST={por_confirmar:'Por confirmar',pendiente:'En cocina',preparando:'Preparando',listo:'Listo para servir',entregado:''};
@@ -55,7 +55,7 @@ function draw(){dest();
   if(open()){const quick=!O&&DATA.type==='mostrador';h+=D.length&&DATA.pay?`<div class="two"><button class="btn${quick?'':' pri'}" data-x="send">${quick?'Dejar abierto':'Enviar pedido'}</button><button class="btn${quick?' pri':''}" data-x="pay">Cobrar</button></div>`:D.length?`<button class="btn pri big" data-x="send">Enviar pedido</button>`:DATA.pay&&O&&(O.left>0||ok.length)?`<button class="btn pri big" data-x="pay">Cobrar</button>`:''}
   if(open()&&O&&O.mesa_id)h+='<button class="va red" data-x="free" style="padding:0">Liberar mesa</button>';
   if(!open())h+=`<div class="two"><button class="btn" data-x="print">Ticket</button><a class="btn pri" href="index.php?p=orden">Venta nueva</a></div>`;
-  cart.innerHTML=h+'</div>';$('.cartp-b',cart).scrollTop=y;if(window.paintBell)paintBell();const n=D.reduce((s,d)=>s+d.qty,0);$('#goc').innerHTML=`<span>${n?fq(n)+' sin enviar':wait.length?wait.length+' por confirmar':'Ver pedido'}</span><span>${fm(left)}</span>`;tiles()}
+  cart.innerHTML=h+'</div>';$('.cartp-b',cart).scrollTop=y;if(window.paintBell)paintBell();if(typeof saveD==='function'&&lastKeyReady)saveD();const n=D.reduce((s,d)=>s+d.qty,0);$('#goc').innerHTML=`<span>${n?fq(n)+' sin enviar':wait.length?wait.length+' por confirmar':'Ver pedido'}</span><span>${fm(left)}</span>`;tiles()}
 /* Subtotal, descuento y cargos; con botón para quitarlos cuando se puede */
 function adjLines(edit){if(!O.discount&&!O.charges.length)return '';const x=(k,l)=>edit?`<button type="button" class="ib sx" data-${k} aria-label="Quitar ${esc(l)}">${ic('x')}</button>`:'';
   return `<div class="tot"><span>Subtotal</span><span class="num">${fm(O.subtotal)}</span></div>${O.discount?`<div class="tot"><span class="al">Descuento${x('nodisc','descuento')}</span><span class="num">-${fm(O.discount)}</span></div>`:''}${O.charges.map(c=>`<div class="tot"><span class="al">${esc(c.name)}${x(`nocharge="${c.id}"`,c.name)}</span><span class="num">${fm(c.amount)}</span></div>`).join('')}`}
@@ -132,7 +132,12 @@ cart.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const x=b
   if(x.v){if(x.yes==='1'||await ask('Rechazar voucher','El saldo seguirá pendiente.','Rechazar',1)){const r=await act('pay_review',{payment_id:x.v,yes:x.yes});if(r&&r.closed)done({change:0})}}
   switch(x.x){case'close':cart.classList.remove('open');break;case'send':if(await send(1)){toast('Pedido enviado');cart.classList.remove('open')}break;case'pay':pay();break;case'print':print();break;case'more':more();break;case'free':voidO();break;case'served':act('item_served');break;
     case'yes':case'no':{const ids=O.items.filter(i=>i.status==='por_confirmar').map(i=>i.id);if(x.x==='yes'||await ask('Rechazar pedido','Se quitarán los productos que pidieron desde el QR.','Rechazar',1)){const r=await act('confirm',{items:JSON.stringify(ids),yes:x.x==='yes'?1:0});if(r)toast(x.x==='yes'?'Pedido aceptado':'Pedido rechazado')}}}};
-addEventListener('beforeunload',e=>{if(D.length)e.preventDefault()});
-draw();if(innerWidth<=860&&O&&(O.items.length||!open()))cart.classList.add('open');
+/* Lo que aún no se envía se guarda en esta pestaña: si recargan o regresan, sigue ahí */
+const dkey=()=>'borrador_'+(O?O.id:DATA.mesa?'m'+DATA.mesa.id:'nuevo');let lastKey='';
+function saveD(){try{const k=dkey();if(lastKey&&lastKey!==k)sessionStorage.removeItem(lastKey);lastKey=k;D.length&&open()?sessionStorage.setItem(k,JSON.stringify(D)):sessionStorage.removeItem(k)}catch(e){}}
+(()=>{let l=[];try{l=JSON.parse(sessionStorage.getItem(dkey())||'[]')}catch(e){}if(!open()||!Array.isArray(l))return;l.forEach(d=>{const p=DATA.prods.find(x=>x.id==d.product_id);if(!p||!+p.av)return;const v=d.variant_id?p.vars.find(v=>v.id===d.variant_id):null;if(p.vars.length?!v:d.variant_id)return;const u=v?v.units:1;if(+p.ts&&used(p.id)+d.qty*u>+p.stock)return;D.push({...d,units:u,name:p.name+(v?', '+v.name:''),price:v?v.price:+p.price,guest_id:gOf(d.guest_id)?d.guest_id:0})});if(D.length)toast('Recuperamos lo que tenías sin enviar')})();
+addEventListener('pagehide',saveD);
+document.addEventListener('click',async e=>{const a=e.target.closest('a[href]');if(!a||!D.length||a.target==='_blank'||e.ctrlKey||e.metaKey||e.defaultPrevented)return;e.preventDefault();const n=D.reduce((s,d)=>s+d.qty,0);if(await ask('Hay un pedido sin enviar',`${n===1?'Tienes 1 producto':'Tienes '+fq(n)+' productos'} por ${fm(dTot())}. Si sales, se descarta.`,'Salir y descartar',1,'Seguir en el pedido')){D=[];saveD();location.href=a.href}},true);
+lastKeyReady=true;draw();if(innerWidth<=860&&O&&(O.items.length||!open()))cart.classList.add('open');
 setInterval(async()=>{if(document.hidden||busy||!O||!open())return;const id=O.id,r=await api('order',{_get:{id}},1);if(r&&!busy&&O.id===id&&JSON.stringify(r.order)!==JSON.stringify(O)){const n=O.items.length;set(r);if(r.order.items.length>n&&r.order.unconfirmed)toast('Llegó un pedido desde el QR')}},5000);
 if(DATA.mesa)startMesa(DATA.mesa,1);else if(O&&O.split&&open()&&O.guests.length){G=+O.guests[0].id;draw()}
