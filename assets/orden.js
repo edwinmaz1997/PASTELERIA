@@ -38,7 +38,7 @@ function accounts(){const s=sheet('¿Cómo será la cuenta?','<div id="ac"></div
   $('[data-y]',s).onclick=async()=>{const a=F.get();if(a&&await act('accounts',{split:a.split?1:0,people:JSON.stringify(a.people)})){if(!O.split)G=0;else if(!G&&O.guests.length)G=+O.guests[0].id;draw();s.close()}}}
 const togoSeg=t=>`<div class="seg tgs"><button type="button" data-tg="0" class="${t?'':'on'}" aria-pressed="${!t}">${ic('mesa')}Para la mesa</button><button type="button" data-tg="1" class="${t?'on':''}" aria-pressed="${!!t}">${ic('bag')}Para llevar</button></div>`;
 function draw(){dest();
-  const ttl=O?(O.mesa||(O.label||'Para llevar')):(DATA.type==='llevar'?'Para llevar':'Pedido nuevo'),wait=O?O.items.filter(i=>i.status==='por_confirmar'):[],ok=O?O.items.filter(i=>i.status!=='por_confirmar'):[],ready=ok.some(i=>i.status==='listo'),pend=O?O.payments.filter(p=>p.status==='pendiente'):[],b=$('.cartp-b',cart),y=b?b.scrollTop:0;
+  const ttl=O?(O.mesa||(O.label||'Para llevar')):'Pedido nuevo',wait=O?O.items.filter(i=>i.status==='por_confirmar'):[],ok=O?O.items.filter(i=>i.status!=='por_confirmar'):[],ready=ok.some(i=>i.status==='listo'),pend=O?O.payments.filter(p=>p.status==='pendiente'):[],b=$('.cartp-b',cart),y=b?b.scrollTop:0;
   let h=`<div class="cartp-h"><button class="ib mclose" data-x="close" aria-label="Cerrar">${ic('back')}</button><h2>${esc(ttl)}${O?` <small>#${O.number}</small>`:''}${O&&O.customer?`<br><small>${esc(O.customer)}</small>`:''}</h2>${O?`<button class="ib" data-x="print" aria-label="Imprimir cuenta" title="Imprimir cuenta">${ic('print')}</button>`:''}${O?`<button class="ib" data-x="more" aria-label="Más opciones" title="Más opciones">${ic('more')}</button>`:''}<button class="ib bellb mclose" type="button" aria-label="Avisos">${ic('bell')}</button></div>`;
   h+='<div class="cartp-b">';
   if(O&&!open())h+=`<div class="notice ${O.status==='cobrada'?'good':'bad'}">${O.status==='cobrada'?'Venta cobrada':'Pedido anulado'}</div>`;
@@ -64,7 +64,8 @@ async function dropAdj(b){if('nodisc'in b.dataset)return act('order_edit',{disco
 function set(r){if(r&&r.order){const was=O&&O.id;O=r.order;if(G&&!gOf(G))G=0;if(!was)history.replaceState(null,'','index.php?p=orden&id='+O.id);draw()}return r}
 async function act(a,d={}){if(busy)return null;busy=1;try{return set(await api(a,{order_id:O?O.id:0,...d}))}finally{busy=0}}
 function sold(){D.forEach(d=>{const p=DATA.prods.find(p=>p.id==d.product_id);if(p&&+p.ts)p.stock=+p.stock-d.qty*d.units})}
-async function send(){if(!D.length)return true;let label='';if(!O&&DATA.type==='llevar'){label=await askText('Pedido para llevar','Nombre de quien recoge','', 'Continuar','maxlength="60"');if(label===null)return false}
+/* Al dejar abierto un pedido para llevar se pide un nombre, para reconocerlo en Mesas y en cocina */
+async function send(name){if(!D.length)return true;let label='';if(!O&&name){label=await askText('Pedido para llevar','¿A nombre de quién? (opcional)','','Continuar','maxlength="60" data-opt');if(label===null)return false}
   const r=await act('send',{type:DATA.type,label,lines:JSON.stringify(D)});if(!r)return false;sold();D=[];TG=0;draw();return true}
 $('#q').oninput=()=>{lim=LIM;tiles()};$('#q').onkeydown=e=>{if(e.key!=='Enter')return;const t=$$('.tile:not(:disabled)');if(t.length){t[0].click();$('#q').value='';tiles()}};
 $('#cats').onclick=e=>{const b=e.target.closest('[data-c]');if(b){lim=LIM;cat=b.dataset.c;$('#q').value='';tiles()}};
@@ -129,7 +130,7 @@ $('#dest').onclick=async e=>{const b=e.target.closest('button');if(!b)return;con
 cart.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const x=b.dataset;if('nodisc'in x||x.nocharge){const r=await dropAdj(b);if(r&&r.closed)done({change:0});return}
   if(x.d!=null)editDraft(+x.d);if(x.i)editItem(x.i);
   if(x.v){if(x.yes==='1'||await ask('Rechazar voucher','El saldo seguirá pendiente.','Rechazar',1)){const r=await act('pay_review',{payment_id:x.v,yes:x.yes});if(r&&r.closed)done({change:0})}}
-  switch(x.x){case'close':cart.classList.remove('open');break;case'send':if(await send()){toast('Pedido enviado');cart.classList.remove('open')}break;case'pay':pay();break;case'print':print();break;case'more':more();break;case'free':voidO();break;case'served':act('item_served');break;
+  switch(x.x){case'close':cart.classList.remove('open');break;case'send':if(await send(1)){toast('Pedido enviado');cart.classList.remove('open')}break;case'pay':pay();break;case'print':print();break;case'more':more();break;case'free':voidO();break;case'served':act('item_served');break;
     case'yes':case'no':{const ids=O.items.filter(i=>i.status==='por_confirmar').map(i=>i.id);if(x.x==='yes'||await ask('Rechazar pedido','Se quitarán los productos que pidieron desde el QR.','Rechazar',1)){const r=await act('confirm',{items:JSON.stringify(ids),yes:x.x==='yes'?1:0});if(r)toast(x.x==='yes'?'Pedido aceptado':'Pedido rechazado')}}}};
 addEventListener('beforeunload',e=>{if(D.length)e.preventDefault()});
 draw();if(innerWidth<=860&&O&&(O.items.length||!open()))cart.classList.add('open');

@@ -1,9 +1,9 @@
 <?php
 defined('APP') || exit; require_once ROOT . '/app/orders.php';
-$id = (int)g('id'); order_guard($id); $o = $id ? order_state($id) : null; $type = $o ? $o['type'] : (g('tipo') === 'llevar' ? 'llevar' : 'mostrador');
+$id = (int)g('id'); order_guard($id); $o = $id ? order_state($id) : null; $type = $o ? $o['type'] : 'mostrador';
 $mesa = null;
 if (!$o && ($m = (int)g('mesa'))) { $mesa = own('mesas', $m); if ($x = val("SELECT id FROM orders WHERE mesa_id=? AND status='abierta' ORDER BY id LIMIT 1", [$m])) go(url('orden', ['id' => $x])); }
-page_top($mesa ? $mesa['name'] : ($o ? ($o['mesa'] ?: 'Pedido #' . $o['number']) : ($type === 'llevar' ? 'Para llevar' : 'Venta rápida')), $mesa || ($o && $o['mesa_id']) ? 'mesas' : 'orden', '<a class="btn" href="' . url($o && $o['status'] !== 'abierta' && can('ventas') ? 'ventas' : 'mesas') . '">' . icon('back') . '<span>Volver</span></a>');
+page_top($mesa ? $mesa['name'] : ($o ? ($o['mesa'] ?: 'Pedido #' . $o['number']) : 'Vender'), $mesa || ($o && $o['mesa_id']) ? 'mesas' : 'orden', '<a class="btn" href="' . url($o && $o['status'] !== 'abierta' && can('ventas') ? 'ventas' : 'mesas') . '">' . icon('back') . '<span>Volver</span></a>');
 $prods = rows('SELECT id,category_id cat,name,sku,price,track_stock ts,stock,image,available av FROM products WHERE business_id=? AND active=1 ORDER BY name', [$B['id']]);
 $vp = variants_by_product(); foreach ($prods as &$x) { $x['image'] = img($x['image']); $x['vars'] = $vp[$x['id']] ?? []; } unset($x);
 $cats = rows('SELECT id,name,icon FROM categories WHERE business_id=? ORDER BY sort,name', [$B['id']]);
