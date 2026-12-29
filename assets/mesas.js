@@ -15,6 +15,7 @@ let R;function draw(){
   const none=R.mesas.filter(m=>!m.area_id||!R.areas.some(a=>a.id==m.area_id)),cnt=l=>l.filter(m=>m.order).length+'/'+l.length;
   if(area&&!R.areas.some(a=>a.id==area))area='';
   $('#areas').innerHTML=R.areas.length?[['','Todas',R.mesas],...R.areas.map(a=>[a.id,a.name,R.mesas.filter(m=>m.area_id==a.id)])].map(([i,n,l])=>`<button class="chip${i==area?' on':''}" data-a="${i}">${esc(n)} <small style="color:inherit">${cnt(l)}</small></button>`).join(''):'';
+  fitChips($('#areas'));
   const groups=R.areas.filter(a=>!area||a.id==area).map(a=>[a.name,R.mesas.filter(m=>m.area_id==a.id)]);if(!area&&none.length)groups.push([R.areas.length?'Sin sección':'',none]);
   $('#floor').innerHTML=(R.loose.length?`<h2 style="margin:16px 0 8px">Pedidos sin mesa</h2><div class="list">${R.loose.map(o=>`<a class="lrow" href="index.php?p=orden&id=${o.id}"><div class="m"><strong>#${o.number} ${esc(o.label||(o.type==='llevar'?'Para llevar':'Venta rápida'))}</strong><small>Hace ${ago(o.mins)}</small></div>${+o.ready?'<span class="pill warn">Listo</span>':''}<span class="amt">${fm(o.total-o.paid)}</span></a>`).join('')}</div>`:'')
    +groups.filter(g=>g[1].length).map(([n,l])=>`${n?`<h2 style="margin:20px 0 0">${esc(n)}</h2>`:''}<div class="floor">${l.map(card).join('')}</div>`).join('')
