@@ -6,7 +6,7 @@ if ($post && !$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) fail('El arc
 if ($post) csrf_check();
 
 if (!user()) { require __DIR__ . '/app/pages/login.php'; exit; }
-if ($post && p('act') === 'salir') { $_SESSION = []; session_destroy(); go('index.php'); }
+if ($post && p('act') === 'salir') { if (!empty($_SESSION['push'])) q('DELETE FROM push_subs WHERE hash=?', [$_SESSION['push']]); $_SESSION = []; session_destroy(); go('index.php'); }
 if (is_super() && isset($_GET['salir_negocio'])) { unset($_SESSION['as_biz']); go(url('admin')); }
 $B = business();
 if (!is_super() && !$B) fail('Tu usuario no tiene un negocio asignado.');

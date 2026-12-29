@@ -41,14 +41,14 @@ if ($a === 'join') {
 }
 if ($a === 'call') { /* también sirve sin haberse unido */
     $k = p('kind') === 'cuenta' ? 'cuenta' : 'mesero'; $mesa = $me && $me['ostatus'] === 'abierta' && $me['mesa_id'] ? $me['mesa_id'] : $M['id']; $det = ''; if ($k === 'cuenta' && $me) { $ms = METHODS[p('method')] ?? ''; $det = trim($me['name'] . (p('scope') === 'all' ? ', toda la mesa' : ', su parte') . ($ms ? ', ' . mb_strtolower($ms) : '')); }
-    tx(function () use ($k, $mesa, $det, $B, $me) { row('SELECT id FROM mesas WHERE id=? FOR UPDATE', [$mesa]); if ((int)val('SELECT COUNT(*) FROM calls WHERE mesa_id=? AND done=0', [$mesa]) >= 8 || val('SELECT 1 FROM calls WHERE mesa_id=? AND kind=? AND detail=? AND done=0', [$mesa, $k, $det])) return; ins('calls', ['business_id' => $B['id'], 'mesa_id' => $mesa, 'order_id' => $me['order_id'] ?? null, 'kind' => $k, 'detail' => cut($det, 160), 'created_at' => date('Y-m-d H:i:s')]); }); out([]);
+    tx(function () use ($k, $mesa, $det, $B, $me) { row('SELECT id FROM mesas WHERE id=? FOR UPDATE', [$mesa]); if ((int)val('SELECT COUNT(*) FROM calls WHERE mesa_id=? AND done=0', [$mesa]) >= 8 || val('SELECT 1 FROM calls WHERE mesa_id=? AND kind=? AND detail=? AND done=0', [$mesa, $k, $det])) return; $cid = ins('calls', ['business_id' => $B['id'], 'mesa_id' => $mesa, 'order_id' => $me['order_id'] ?? null, 'kind' => $k, 'detail' => cut($det, 160), 'created_at' => date('Y-m-d H:i:s')]); notify($k, val('SELECT name FROM mesas WHERE id=?', [$mesa]) . ($k === 'cuenta' ? ' pide la cuenta' : ' llama al mesero'), $det ?: ($me['name'] ?? ''), $me && $me['ostatus'] === 'abierta' ? (int)$me['order_id'] : null, $mesa, $cid); }); out([]);
 }
 if (!$me) fail('Escribe tu nombre para unirte a la mesa.');
 $oid = (int)$me['order_id'];
 switch ($a) {
 case 'order':
     if (!$B['qr_orders']) fail('Aquí los pedidos se hacen con el mesero.');
-    tx(function () use ($oid, $B) { $o = order_open($oid); if ((int)val("SELECT COUNT(*) FROM order_items WHERE order_id=? AND status='por_confirmar'", [$oid]) > 60) fail('Espera a que confirmen tu pedido anterior.'); add_items($o, json_decode(p('lines'), true), 'qr', (bool)$B['qr_auto']); }); break;
+    tx(function () use ($oid, $B, $me) { $o = order_open($oid); if ((int)val("SELECT COUNT(*) FROM order_items WHERE order_id=? AND status='por_confirmar'", [$oid]) > 60) fail('Espera a que confirmen tu pedido anterior.'); $ls = json_decode(p('lines'), true); $mx = (int)val('SELECT COALESCE(MAX(id),0) FROM order_items WHERE order_id=?', [$oid]); add_items($o, $ls, 'qr', (bool)$B['qr_auto']); notify('pedido', (val('SELECT name FROM mesas WHERE id=?', [(int)$o['mesa_id']]) ?: 'QR') . ': pedido nuevo', $me['name'] . ': ' . implode(', ', array_map(function ($i) { return qty($i['qty']) . ' ' . $i['name']; }, rows('SELECT name,qty FROM order_items WHERE order_id=? AND id>? ORDER BY id', [$oid, $mx]))), $oid, $o['mesa_id']); }); break;
 case 'person': tx(function () use ($oid) { order_open($oid); q('UPDATE orders SET split=1 WHERE id=?', [$oid]); add_guest($oid, p('name')); }); break;
 case 'person_remove': tx(function () use ($oid) { order_open($oid); $g = (int)p('guest_id'); if (val('SELECT token FROM order_guests WHERE id=? AND order_id=?', [$g, $oid]) !== '') fail('Esa persona está usando su teléfono. Pide ayuda al personal para quitarla.'); remove_guest($oid, $g); }); break;
 case 'accounts': tx(function () use ($oid) { order_open($oid); set_accounts($oid, p('split') === '1', json_decode(p('people', '[]'), true), false); }); break;
@@ -62,6 +62,7 @@ case 'pay':
         if ($s['pending'] > 0 && (p('scope') === 'all' || array_filter($s['payments'], function ($p) use ($me) { return $p['status'] === 'pendiente' && (!$p['guest_id'] || (int)$p['guest_id'] === (int)$me['id']); }))) fail('Ya hay un voucher en revisión.');
         $amt = $s['left']; if (p('scope') !== 'all') foreach ($s['guests'] as $g) if ((int)$g['id'] === (int)$me['id']) $amt = $g['due'];
         pay_order($o, ['amount' => $amt, 'tip' => p('tip') ?: 0, 'method' => 'transferencia', 'reference' => p('reference'), 'voucher' => $f, 'guest_id' => p('scope') === 'all' ? 0 : $me['id'], 'status' => 'pendiente']);
+        notify('voucher', (val('SELECT name FROM mesas WHERE id=?', [(int)$o['mesa_id']]) ?: 'QR') . ': voucher por revisar', $me['name'] . ', ' . money($amt + (float)(p('tip') ?: 0)), $oid, $o['mesa_id']);
     }); } catch (Throwable $e) { drop_file($f, 'private'); throw $e; } break;
 default: fail('Acción no válida.');
 }

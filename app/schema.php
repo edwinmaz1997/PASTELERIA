@@ -1,6 +1,6 @@
 <?php
 defined('APP') || exit;
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 /* Roles con que empieza cada negocio; el propietario puede cambiarlos o borrarlos */
 const DEFAULT_ROLES = ['Mesero' => 'pedidos,cocina', 'Cajero' => 'pedidos,cobrar,ventas,caja,gastos,clientes,cocina', 'Mesero y cajero' => 'pedidos,cobrar,ventas,caja', 'Cocina' => 'cocina'];
 
@@ -36,6 +36,8 @@ function migrate() {
     'order_items' => "$id, order_id INT UNSIGNED NOT NULL, product_id INT UNSIGNED NOT NULL, variant_id INT UNSIGNED NULL, units DECIMAL(12,2) NOT NULL DEFAULT 1, guest_id INT UNSIGNED NULL, name VARCHAR(190) NOT NULL, qty $m, price $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, notes VARCHAR(160) NOT NULL DEFAULT '', togo TINYINT NOT NULL DEFAULT 0, status VARCHAR(15) NOT NULL, stocked TINYINT NOT NULL DEFAULT 0, source VARCHAR(5) NOT NULL DEFAULT 'staff', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, sent_at DATETIME NULL, KEY (order_id), KEY (status), KEY (product_id)",
     'order_charges' => "$id, order_id INT UNSIGNED NOT NULL, name VARCHAR(60) NOT NULL, amount $m, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (order_id)",
     'payments' => "$id, $b, order_id INT UNSIGNED NOT NULL, guest_id INT UNSIGNED NULL, cash_session_id INT UNSIGNED NULL, amount $m, tip $m, received DECIMAL(12,2) NULL, method VARCHAR(15) NOT NULL, reference VARCHAR(80) NOT NULL DEFAULT '', voucher VARCHAR(60) NULL, status VARCHAR(12) NOT NULL DEFAULT 'confirmado', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (order_id), KEY (cash_session_id), KEY (business_id,status)",
+    'alerts' => "$id, $b, kind VARCHAR(10) NOT NULL, title VARCHAR(120) NOT NULL, body VARCHAR(200) NOT NULL DEFAULT '', order_id INT UNSIGNED NULL, mesa_id INT UNSIGNED NULL, call_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, done TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY (business_id,done,created_at), KEY (order_id)",
+    'push_subs' => "$id, $b, user_id INT UNSIGNED NOT NULL, hash CHAR(64) NOT NULL UNIQUE, endpoint TEXT NOT NULL, p256dh VARCHAR(120) NOT NULL, auth VARCHAR(40) NOT NULL, created_at DATETIME NOT NULL, KEY (business_id), KEY (user_id)",
     'calls' => "$id, $b, mesa_id INT UNSIGNED NOT NULL, order_id INT UNSIGNED NULL, kind VARCHAR(10) NOT NULL, detail VARCHAR(160) NOT NULL DEFAULT '', done TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY (business_id,done), KEY (mesa_id)",
     ];
     val("SELECT GET_LOCK('pos_migrate',20)"); // dos visitas a la vez no deben actualizar dos veces

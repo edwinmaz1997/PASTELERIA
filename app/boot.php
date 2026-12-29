@@ -24,7 +24,7 @@ header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: same-origin');
 
 set_exception_handler(function ($e) {
-    if (!$e instanceof UserError) error_log($e);
+    if (!$e instanceof UserError) error_log($e); $GLOBALS['PUSHQ'] = []; // lo que se deshizo no se avisa
     http_response_code($e instanceof UserError ? 400 : 500);
     $msg = $e instanceof UserError ? $e->getMessage() : 'Ocurrió un error inesperado. Intenta de nuevo.';
     if (defined('JSON_API')) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE); exit; }
@@ -222,6 +222,6 @@ function days_left($b) { return $b['due_date'] ? (int)round((strtotime($b['due_d
 function own($t, $id) { global $B; $r = row("SELECT * FROM `$t` WHERE id=? AND business_id=?", [(int)$id, $B['id']]); if (!$r) fail('No se encontró el registro.'); return $r; }
 
 if ($CFG && !defined('INSTALLING')) {
-    require_once __DIR__ . '/schema.php';
+    require_once __DIR__ . '/schema.php'; require_once __DIR__ . '/alerts.php';
     if ((int)pset('schema', 0) < SCHEMA_VERSION) migrate();
 }

@@ -10,6 +10,7 @@ const ICONS = [
  'qr' => '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z"/>', 'back' => '<path d="M15 5l-7 7 7 7"/>', 'check' => '<path d="M5 12.500l4.500 4.500L19 7.500"/>', 'bell' => '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"/>', 'store' => '<path d="M4 10l1.500-6h13L20 10a2.700 2.700 0 0 1-5.300 0 2.700 2.700 0 0 1-5.400 0A2.700 2.700 0 0 1 4 10zM5.500 13v7h13v-7M10 20v-4h4v4"/>',
  'share' => '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="6" r="2.500"/><circle cx="17.500" cy="18" r="2.500"/><path d="M8.200 10.900l7-3.700M8.200 13.100l7 3.700"/>', 'logout' => '<path d="M14 4H5v16h9M10 12h10M16.500 8.500L20 12l-3.500 3.500"/>', 'clip' => '<path d="M19 11l-7.500 7.500a4.200 4.200 0 0 1-6-6L13.500 4.500a2.800 2.800 0 0 1 4 4L9.700 16.300a1.400 1.400 0 0 1-2-2L14.500 7.500"/>', 'swap' => '<path d="M4 8h14M14.500 4.500L18 8l-3.500 3.500M20 16H6M9.500 12.500L6 16l3.500 3.500"/>', 'note' => '<path d="M5 4h14v11l-5 5H5zM14 20v-5h5M8.500 9h7M8.500 12.500h4"/>',
 ];
+const BELL = '<button type="button" class="ib bellb" aria-label="Avisos"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg></button>';
 function icon($n, $c = '') { return '<svg class="ic ' . $c . '" aria-hidden="true"><use href="#i-' . $n . '"/></svg>'; }
 function sprite() { $s = '<svg width="0" height="0" style="position:absolute" aria-hidden="true">'; foreach (ICONS as $k => $v) $s .= '<symbol id="i-' . $k . '" viewBox="0 0 24 24">' . $v . '</symbol>'; return $s . '</svg>'; }
 function asset($f) { return "assets/$f?v=" . (@filemtime(ROOT . "/assets/$f") ?: 1); }
@@ -43,7 +44,7 @@ function page_top($title, $cur, $actions = '', $class = '') {
     echo '<main id="main">';
     if (is_super() && $B) echo '<div class="notice info slim">Estás dentro de ' . h($B['name']) . ' como administrador. <a href="' . url('admin', ['salir_negocio' => 1]) . '">Volver al admin</a></div>';
     if ($B && $u['role'] === 'propietario' && $cur !== 'membresia') { $dl = days_left($B); if ($dl <= 5) echo '<div class="notice warn slim">' . ($dl < 0 ? 'Tu membresía venció el ' . d($B['due_date']) . '.' : ($dl === 0 ? 'Tu membresía vence hoy.' : "Tu membresía vence en $dl " . ($dl === 1 ? 'día' : 'días') . '.')) . ' <a href="' . url('membresia') . '">Pagar</a></div>'; }
-    echo '<header class="top"><h1>' . h($title) . '</h1><div class="acts">' . $actions . '</div></header>';
+    echo '<header class="top"><h1>' . h($title) . '</h1><div class="acts">' . $actions . ($B ? BELL : '') . '</div></header>';
     foreach ($_SESSION['flash'] ?? [] as $f) echo '<div class="notice ' . ($f[0] === 'ok' ? 'good' : 'bad') . '" role="status">' . h($f[1]) . '</div>';
     unset($_SESSION['flash']);
     $GLOBALS['_nav'] = [$keys, $bottom, $link, $exit];
@@ -58,6 +59,7 @@ function page_end($js = []) {
     echo '<a href="' . url('perfil') . '">' . icon('users') . '<span>Mi cuenta</span></a>' . $exit . '</div></dialog>';
     echo '<script>window.CUR=' . js($B['currency'] ?? pset('currency', 'Q')) . '</script><script src="' . asset('app.js') . '"></script>';
     foreach ($js as $j) echo '<script src="' . asset($j) . '"></script>';
+    if ($B) { $vk = is_super() ? null : vapid(); echo '<script>window.PUSH=' . js(is_super() ? 'super' : ($vk['pub'] ?? '')) . '</script><script src="' . asset('alerts.js') . '"></script>'; }
     echo '</body></html>';
 }
 

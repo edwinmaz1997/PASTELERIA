@@ -171,7 +171,7 @@ function close_if_paid($o, $force = false) {
     if ($c['w'] || !$c['n']) { if ($force) fail($c['w'] ? 'Hay productos por confirmar.' : 'El pedido no tiene productos.'); return false; }
     q("UPDATE orders SET status='cobrada', closed_at=NOW(), tip=(SELECT COALESCE(SUM(tip),0) FROM payments WHERE order_id=? AND status='confirmado') WHERE id=?", [$o['id'], $o['id']]);
     q("UPDATE order_items SET status='entregado' WHERE order_id=? AND status IN ('pendiente','preparando','listo')", [$o['id']]); // al cobrar sale de cocina
-    if ($o['mesa_id']) q('UPDATE calls SET done=1 WHERE mesa_id=?', [$o['mesa_id']]);
+    close_calls($o);
     return true;
 }
 function pay_order($o, $d) {
@@ -198,5 +198,5 @@ function void_order($o, $reason) {
     }
     q("UPDATE payments SET status='anulado' WHERE order_id=?", [$o['id']]);
     q("UPDATE orders SET status='anulada', void_reason=?, closed_at=NOW() WHERE id=?", [cut($reason, 255), $o['id']]);
-    if ($o['mesa_id']) q('UPDATE calls SET done=1 WHERE mesa_id=?', [$o['mesa_id']]);
+    close_calls($o);
 }

@@ -6,12 +6,21 @@ require __DIR__ . '/app/orders.php';
 if (!user()) { http_response_code(401); out(['ok' => false, 'error' => 'Tu sesión terminó. Vuelve a entrar.', 'login' => true]); }
 $B = business(); if (!$B) fail('Elige un negocio.');
 if (!is_super() && !membership_ok($B)) fail('La membresía está vencida.');
-$a = g('a'); $gets = ['mesas', 'order', 'kitchen'];
+$a = g('a'); $gets = ['mesas', 'order', 'kitchen', 'alerts'];
 if (!in_array($a, $gets, true)) { if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Solicitud no válida.'); csrf_check(); }
 $bid = $B['id']; $oid = (int)p('order_id', 0);
+if ($a === 'push_sub') { /* este dispositivo recibe avisos para el usuario que está dentro */
+    $e = p('endpoint'); if (is_super()) fail('Entra con un usuario del negocio.'); if (!push_host_ok($e) || strlen($e) > 2000 || strlen(unb64u(p('p256dh'))) !== 65 || strlen(unb64u(p('auth'))) !== 16) fail('Este navegador no es compatible con las notificaciones.');
+    $h = hash('sha256', $e); q('DELETE FROM push_subs WHERE hash=?', [$h]); ins('push_subs', ['business_id' => $bid, 'user_id' => user()['id'], 'hash' => $h, 'endpoint' => $e, 'p256dh' => p('p256dh'), 'auth' => p('auth'), 'created_at' => date('Y-m-d H:i:s')]); $_SESSION['push'] = $h; out([]);
+}
+if ($a === 'push_unsub') { q('DELETE FROM push_subs WHERE hash=? AND user_id=?', [hash('sha256', p('endpoint')), user()['id']]); unset($_SESSION['push']); out([]); }
 session_write_close(); // las consultas periódicas no deben bloquear otras pestañas
 
 switch ($a) {
+case 'alerts': out(alerts_feed());
+case 'alert_done': /* 0 = todos los que puede ver */
+    $ks = []; foreach (ALERT_KINDS as $n => $x) if (can($x[0])) $ks[] = $n; if (!$ks) out([]); $in = implode(',', array_fill(0, count($ks), '?')); $id = (int)p('id');
+    q("UPDATE calls c JOIN alerts x ON x.call_id=c.id SET c.done=1 WHERE x.business_id=? AND x.done=0 AND x.kind IN ($in)" . ($id ? ' AND x.id=' . $id : ''), array_merge([$bid], $ks)); alerts_done("kind IN ($in)" . ($id ? ' AND id=' . $id : ''), $ks); out([]);
 case 'mesas':
     need('mesas');
     $ord = []; $loose = [];
@@ -52,6 +61,7 @@ case 'confirm': /* aceptar o rechazar lo que pidieron por QR */
     $r = tx(function () use ($oid) {
         $o = order_open($oid); $ids = array_map('intval', json_decode(p('items', '[]'), true) ?: []); $yes = p('yes') === '1';
         foreach (rows("SELECT * FROM order_items WHERE order_id=? AND status='por_confirmar' ORDER BY id", [$oid]) as $i) if (in_array((int)$i['id'], $ids, true)) { if ($yes) accept_item($o, $i); else cancel_item($o, $i); }
+        if (!val("SELECT 1 FROM order_items WHERE order_id=? AND status='por_confirmar' LIMIT 1", [$oid])) alerts_done("kind='pedido' AND order_id=?", [$oid]);
         recalc($oid); return close_if_paid($o);
     });
     out(['order' => order_state($oid), 'closed' => $r]);
@@ -69,7 +79,7 @@ case 'item_assign':
     out(['order' => order_state($oid)]);
 case 'item_served':
     need('orden');
-    tx(function () use ($oid) { order_lock($oid); $i = (int)p('item_id'); q("UPDATE order_items SET status='entregado' WHERE order_id=? AND status='listo'" . ($i ? ' AND id=' . $i : ''), [$oid]); });
+    tx(function () use ($oid) { order_lock($oid); $i = (int)p('item_id'); q("UPDATE order_items SET status='entregado' WHERE order_id=? AND status='listo'" . ($i ? ' AND id=' . $i : ''), [$oid]); alerts_done("kind='listo' AND order_id=?", [$oid]); });
     out(['order' => order_state($oid)]);
 case 'guest_add': need('orden'); $gid = tx(function () use ($oid) { $o = order_open($oid); q('UPDATE orders SET split=1 WHERE id=?', [$oid]); return add_guest($o['id'], p('name')); }); out(['guest_id' => $gid, 'order' => order_state($oid)]);
 case 'guest_edit':
@@ -116,12 +126,12 @@ case 'move': /* cambiar de mesa, o unir si la otra está ocupada */
     $id = tx(function () use ($oid, $B) {
         $to = (int)p('mesa_id'); $o = order_open($oid); if ((int)$o['mesa_id'] === $to) fail('El pedido ya está en esa mesa.');
         $dest = mesa_order($to, false);
-        if (!$dest) { q("UPDATE orders SET mesa_id=?, type='mesa' WHERE id=?", [$to, $oid]); q('UPDATE calls SET mesa_id=? WHERE order_id=? AND done=0', [$to, $oid]); return $oid; }
+        if (!$dest) { q("UPDATE orders SET mesa_id=?, type='mesa' WHERE id=?", [$to, $oid]); q('UPDATE calls SET mesa_id=? WHERE order_id=? AND done=0', [$to, $oid]); q('UPDATE alerts SET mesa_id=? WHERE order_id=? AND done=0', [$to, $oid]); return $oid; }
         $d = order_open($dest); $n = (int)val('SELECT COUNT(*) FROM order_guests WHERE order_id=?', [$dest]);
         foreach (rows('SELECT id FROM order_guests WHERE order_id=? ORDER BY id', [$oid]) as $g) q('UPDATE order_guests SET order_id=?, color=? WHERE id=?', [$dest, $n++ % 8, $g['id']]);
         if ($o['split'] || $d['split']) q('UPDATE orders SET split=1 WHERE id=?', [$dest]);
         q('UPDATE order_items SET order_id=? WHERE order_id=?', [$dest, $oid]); q('UPDATE payments SET order_id=? WHERE order_id=?', [$dest, $oid]); q('UPDATE order_charges SET order_id=? WHERE order_id=?', [$dest, $oid]);
-        q('UPDATE calls SET order_id=?, mesa_id=? WHERE order_id=? AND done=0', [$dest, $to, $oid]);
+        foreach (['calls', 'alerts'] as $t) q("UPDATE $t SET order_id=?, mesa_id=? WHERE order_id=? AND done=0", [$dest, $to, $oid]);
         q('UPDATE orders SET discount=? WHERE id=?', [dec(cents($d['discount']) + cents($o['discount'])), $dest]);
         q("UPDATE orders SET status='anulada', subtotal=0, discount=0, charges=0, total=0, void_reason=?, closed_at=NOW() WHERE id=?", ['Unido al pedido #' . $d['number'], $oid]);
         recalc($dest); return $dest;
@@ -134,7 +144,7 @@ case 'pay':
 case 'pay_review': /* voucher enviado por el cliente */
     need('cobrar');
     $r = tx(function () use ($oid) {
-        $o = order_open($oid); $x = row("SELECT * FROM payments WHERE id=? AND order_id=? AND status='pendiente'", [(int)p('payment_id'), $oid]); if (!$x) fail('Ese pago ya fue revisado.');
+        $o = order_open($oid); $x = row("SELECT * FROM payments WHERE id=? AND order_id=? AND status='pendiente'", [(int)p('payment_id'), $oid]); if (!$x) fail('Ese pago ya fue revisado.'); alerts_done("kind='voucher' AND order_id=?", [$oid]);
         if (p('yes') !== '1') { q("UPDATE payments SET status='rechazado', user_id=? WHERE id=?", [user()['id'], $x['id']]); return false; }
         $left = cents(order_state($oid)['left']); $amt = cents($x['amount']); $tip = cents($x['tip']); if ($amt > $left) { $tip += $amt - $left; $amt = $left; }
         q("UPDATE payments SET status='confirmado', amount=?, tip=?, user_id=?, cash_session_id=? WHERE id=?", [dec($amt), dec($tip), user()['id'], cash_session()['id'] ?? null, $x['id']]);
@@ -151,7 +161,7 @@ case 'void':
         void_order($o, p('reason') ?: 'Mesa liberada sin consumo');
     });
     out([]);
-case 'call_done': need('mesas'); q('UPDATE calls SET done=1 WHERE id=? AND business_id=?', [(int)p('id'), $bid]); out([]);
+case 'call_done': need('mesas'); q('UPDATE calls SET done=1 WHERE id=? AND business_id=?', [(int)p('id'), $bid]); alerts_done('call_id=?', [(int)p('id')]); out([]);
 case 'kitchen':
     need('cocina');
     out(['items' => rows("SELECT i.id,i.order_id,i.name,i.qty,i.notes,i.togo,i.status,i.sent_at,o.number,o.type,o.label,m.name mesa,g.name guest, TIMESTAMPDIFF(MINUTE,i.sent_at,NOW()) mins
@@ -159,7 +169,12 @@ case 'kitchen':
         WHERE o.business_id=? AND o.status='abierta' AND i.status IN ('pendiente','preparando','listo') AND i.sent_at>DATE_SUB(NOW(),INTERVAL 18 HOUR) ORDER BY i.sent_at,i.id", [$bid])]);
 case 'kitchen_set':
     need('cocina'); $s = p('status'); if (!in_array($s, ['pendiente', 'preparando', 'listo', 'entregado'], true)) fail('Estado no válido.');
-    foreach (json_decode(p('items', '[]'), true) ?: [] as $i) q("UPDATE order_items i JOIN orders o ON o.id=i.order_id SET i.status=? WHERE i.id=? AND o.business_id=? AND i.status IN ('pendiente','preparando','listo')", [$s, (int)$i, $bid]);
+    $ids = array_slice(array_map('intval', json_decode(p('items', '[]'), true) ?: []), 0, 200); if (!$ids) out([]);
+    tx(function () use ($ids, $s, $bid) {
+        $in = implode(',', $ids); $rs = rows("SELECT i.id,i.name,i.qty,i.status,o.id oid,o.mesa_id,COALESCE(m.name,NULLIF(o.label,''),CONCAT('Pedido #',o.number)) t FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN mesas m ON m.id=o.mesa_id WHERE i.id IN ($in) AND o.business_id=? AND i.status IN ('pendiente','preparando','listo')", [$bid]); $new = [];
+        foreach ($rs as $x) { q('UPDATE order_items SET status=? WHERE id=?', [$s, $x['id']]); if ($s === 'listo' && $x['status'] !== 'listo') $new[$x['oid']][] = $x; if ($s === 'entregado') alerts_done("kind='listo' AND order_id=?", [$x['oid']]); }
+        foreach ($new as $o => $l) notify('listo', $l[0]['t'] . ': listo para servir', implode(', ', array_map(function ($x) { return qty($x['qty']) . ' ' . $x['name']; }, $l)), $o, $l[0]['mesa_id']);
+    });
     out([]);
 }
 fail('Acción no válida.');

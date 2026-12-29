@@ -1,5 +1,5 @@
 /* Plano de mesas en vivo */
-let area=sessionStorage.area||'',last='',known=null;
+let area=sessionStorage.area||'',last='';
 const KIND={mesero:'pide atención',cuenta:'pide la cuenta'};
 /* Coloca hasta 10 sillas alrededor de la mesa; las primeras N se pintan con el color de cada persona */
 function chairs(m){const n=Math.min(+m.capacity||4,10),on=m.order?+m.order.guests:0,round=m.shape==='redonda';let h='';
@@ -21,9 +21,7 @@ let R;function draw(){
    +groups.filter(g=>g[1].length).map(([n,l])=>`${n?`<h2 style="margin:20px 0 0">${esc(n)}</h2>`:''}<div class="floor">${l.map(card).join('')}</div>`).join('')
    +(R.mesas.length?'':`<div class="blank"><h2>Aún no hay mesas</h2><p>El propietario puede crearlas por secciones y descargar el QR de cada una en Mi negocio.</p><a class="btn pri" href="index.php?p=configuracion&r=mesas">Crear mesas</a></div>`);
   $('#calls').innerHTML=R.calls.map(c=>`<div class="call">${ic('bell')}<span>${esc(c.mesa)} ${KIND[c.kind]||''}${c.detail?': '+esc(c.detail):''}</span><button class="btn sm" data-c="${c.id}">Atendido</button></div>`).join('')}
-function beep(){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.value=.12;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.18)}catch(e){}}
-async function load(){const r=await api('mesas',{_get:{}},!!R);if(!r)return;R=r;const s=JSON.stringify(r);if(s!==last){last=s;draw()}
-  const k=new Set([...r.calls.map(c=>'c'+c.id),...r.mesas.filter(m=>m.order&&+m.order.waiting).map(m=>'w'+m.order.id+'-'+m.order.waiting),...r.mesas.filter(m=>m.order&&+m.order.vouchers).map(m=>'v'+m.order.id)]);if(known&&[...k].some(x=>!known.has(x)))beep();known=k}
+async function load(){const r=await api('mesas',{_get:{}},!!R);if(!r)return;R=r;const s=JSON.stringify(r);if(s!==last){last=s;draw()}}
 $('#areas').onclick=e=>{const b=e.target.closest('[data-a]');if(b){area=sessionStorage.area=b.dataset.a;draw()}};
 $('#calls').onclick=async e=>{const b=e.target.closest('[data-c]');if(b&&await api('call_done',{id:b.dataset.c}))load()};
 $('#floor').onclick=async e=>{const b=e.target.closest('[data-m]');if(!b)return;if(b.dataset.o){location.href='index.php?p=orden&id='+b.dataset.o;return}location.href='index.php?p=orden&mesa='+b.dataset.m};
