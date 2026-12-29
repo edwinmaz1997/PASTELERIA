@@ -8,4 +8,4 @@ POS con gestión de mesas para varios negocios. PHP 7.4 + MySQL, sin dependencia
 - `menu.php` y `menu_api.php`: menú QR del cliente.
 - `app/schema.php`: tablas. Al cambiar el esquema, subir `SCHEMA_VERSION`; se actualiza solo.
 
-Deploy automático por FTPS a `dc.nuevaexpress.com` en cada push a `main`. No toca `config/config.local.php` ni `uploads/`.
+Deploy automático por FTPS a `delcastillo.nuevaexpress.com` en cada push a `main`. No toca `config/config.local.php` ni `uploads/`.

@@ -20,7 +20,7 @@ jobs:
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ftp.estudiocero.com.gt
-          username: deploy@dc.nuevaexpress.com
+          username: deploy@delcastillo.nuevaexpress.com
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ftps
           port: 21
