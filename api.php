@@ -77,8 +77,7 @@ case 'guest_edit':
     tx(function () use ($oid) {
         $o = order_open($oid); $gid = (int)p('guest_id'); if (!val('SELECT 1 FROM order_guests WHERE id=? AND order_id=?', [$gid, $oid])) fail('Esa persona no está en la mesa.');
         if (p('remove') === '1') {
-            if (val("SELECT 1 FROM payments WHERE guest_id=? AND status IN ('confirmado','pendiente')", [$gid])) fail('Esta persona ya tiene pagos registrados.');
-            q('UPDATE order_items SET guest_id=NULL WHERE guest_id=? AND order_id=?', [$gid, $oid]); q('DELETE FROM order_guests WHERE id=?', [$gid]);
+            remove_guest($oid, $gid);
         } else { $n = cut(p('name'), 40); if ($n === '') fail('Escribe un nombre.'); q('UPDATE order_guests SET name=? WHERE id=?', [$n, $gid]); }
     });
     out(['order' => order_state($oid)]);

@@ -128,6 +128,13 @@ function add_guest($oid, $name, $token = '') {
     $n = (int)val('SELECT COUNT(*) FROM order_guests WHERE order_id=?', [$oid]); if ($n >= 30) fail('Ya hay demasiadas personas en esta cuenta.');
     return ins('order_guests', ['order_id' => $oid, 'name' => $name, 'token' => $token, 'color' => $n % 8, 'created_at' => date('Y-m-d H:i:s')]);
 }
+/* Quita a una persona, solo si no tiene productos ni pagos */
+function remove_guest($oid, $gid) {
+    $g = row('SELECT * FROM order_guests WHERE id=? AND order_id=?', [$gid, $oid]); if (!$g) fail('Esa persona ya no está en la mesa.');
+    if (val("SELECT 1 FROM order_items WHERE guest_id=? AND order_id=? AND status<>'cancelado' LIMIT 1", [$gid, $oid])) fail($g['name'] . ' ya tiene productos en la cuenta. Quítalos o pásalos a otra persona primero.');
+    if (val("SELECT 1 FROM payments WHERE guest_id=? AND status IN ('confirmado','pendiente') LIMIT 1", [$gid])) fail($g['name'] . ' ya tiene pagos registrados.');
+    q('UPDATE order_items SET guest_id=NULL WHERE guest_id=? AND order_id=?', [$gid, $oid]); q('DELETE FROM order_guests WHERE id=?', [$gid]);
+}
 /* Cuenta única o separada, con las personas de la mesa. $people: [{id?, name}]; las que no traen id se agregan. */
 function set_accounts($oid, $split, $people, $rename = true) {
     if (!is_array($people)) $people = []; if (count($people) > 30) fail('Son demasiadas personas para una cuenta.');

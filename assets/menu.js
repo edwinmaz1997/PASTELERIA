@@ -13,7 +13,7 @@ async function join(){if(me()&&live())return true;const st=await mapi('state',nu
     const a=F.get();if(a)send({name,split:a.split?1:0,people:JSON.stringify(a.people.slice(1))})};
   $('[data-y]',s).onclick=go;i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}};s.addEventListener('click',e=>{const b=e.target.closest('[data-cl]');if(b)send({claim:b.dataset.cl})});s.addEventListener('close',()=>res(ok))})}
 /* Cambiar entre una sola cuenta y separadas */
-function accounts(){const s=sheet('¿Cómo será la cuenta?','<div id="ac"></div>',`<button class="btn" data-close>Cancelar</button><button class="btn pri" data-y>Guardar</button>`,1),g=[me(),...G().filter(x=>x!==me())],F=accForm($('#ac',s),{split:S.order.split?1:0,people:g.map(x=>({id:x.id,name:x.name})),you:true});$('[data-y]',s).onclick=async()=>{const a=F.get();if(a&&await act('accounts',{split:a.split?1:0,people:JSON.stringify(a.people)}))s.close()}}
+function accounts(){const s=sheet('¿Cómo será la cuenta?','<div id="ac"></div>',`<button class="btn" data-close>Cancelar</button><button class="btn pri" data-y>Guardar</button>`,1),g=[me(),...G().filter(x=>x!==me())],F=accForm($('#ac',s),{split:S.order.split?1:0,people:g.map(x=>({id:x.id,name:x.name})),you:true,canDel:p=>{const x=gOf(p.id);return x&&!x.phone&&!S.order.items.some(i=>i.guest_id==x.id)},onremove:async p=>!!await act('person_remove',{guest_id:p.id})});$('[data-y]',s).onclick=async()=>{const a=F.get();if(a&&await act('accounts',{split:a.split?1:0,people:JSON.stringify(a.people)}))s.close()}}
 const sep=()=>live()&&S.order.split&&G().length>1;
 /* Categorías abiertas con "Ver todos"; las demás se muestran como carrusel */
 const full=new Set(),pos={},qOf=p=>C.filter(l=>l.product_id===p.id).reduce((s,l)=>s+l.qty,0);
