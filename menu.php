@@ -1,0 +1,12 @@
+<?php
+/* Menú del cliente: se abre con el QR de cada mesa (?t=token) */
+require __DIR__ . '/app/boot.php'; require __DIR__ . '/app/layout.php';
+$M = preg_match('/^[0-9a-f]{32}$/', g('t')) ? row('SELECT * FROM mesas WHERE token=? AND active=1', [g('t')]) : null; $B = $M ? row('SELECT * FROM businesses WHERE id=?', [$M['business_id']]) : null;
+if (!$B || !membership_ok($B)) { http_response_code(404); head('Menú no disponible', '#b3123f', '#1f3d4d'); exit('<body class="gate"><div><h1>Menú no disponible</h1><p class="mute">Pide ayuda al personal del negocio.</p></div></body></html>'); }
+$cats = rows('SELECT id,name,icon FROM categories WHERE business_id=? ORDER BY sort,name', [$B['id']]);
+$prods = rows('SELECT id,category_id cat,name,description,price,image,available,track_stock,stock FROM products WHERE business_id=? AND active=1 AND in_menu=1 ORDER BY name', [$B['id']]);
+foreach ($prods as &$x) { $x = ['id' => (int)$x['id'], 'cat' => $x['cat'], 'name' => $x['name'], 'desc' => $x['description'], 'price' => (float)$x['price'], 'image' => img($x['image']), 'max' => !$x['available'] ? 0 : ($x['track_stock'] ? max(0, (int)$x['stock']) : 50)]; } unset($x);
+head($B['name'], $B['color'], $B['color2']);
+echo '<body class="menu">' . sprite() . '<header class="mh"' . ($B['cover'] ? ' style="background-image:linear-gradient(rgba(10,18,30,.5),rgba(10,18,30,.62)),url(' . h(img($B['cover'])) . ');color:#fff"' : '') . '><span class="mark">' . ($B['logo'] ? '<img src="' . h(img($B['logo'])) . '" alt="">' : h(mb_substr($B['name'], 0, 1))) . '</span><div><h1>' . h($B['name']) . '</h1><p id="mn">' . h($M['name']) . '</p></div></header>';
+echo '<main id="view"></main><nav class="tabs mt" aria-label="Principal"><button data-v="menu" class="on">' . icon('note') . '<span>Menú</span></button><button data-v="pedido">' . icon('bag') . '<span>Mi pedido</span></button><button data-v="cuenta">' . icon('receipt') . '<span>Cuenta</span></button><button data-call>' . icon('bell') . '<span>Mesero</span></button></nav><button class="btn pri big goc" id="bar" hidden></button>';
+echo '<script>window.CUR=' . js($B['currency']) . ';const T=' . js($M['token']) . ',B=' . js(['welcome' => $B['welcome'], 'orders' => (bool)$B['qr_orders'], 'voucher' => $B['qr_voucher'] && $B['bank_info'], 'bank' => $B['bank_info'], 'tip' => (int)$B['tip_percent'], 'mesa' => $M['name']]) . ',CATS=' . js($cats) . ',PRODS=' . js($prods) . '</script><script src="' . asset('app.js') . '"></script><script src="' . asset('menu.js') . '"></script></body></html>';

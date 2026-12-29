@@ -1,0 +1,201 @@
+<?php
+/* Arranque común: configuración, base de datos, sesión y utilidades. */
+define('APP', 1);
+define('ROOT', dirname(__DIR__));
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+date_default_timezone_set('America/Guatemala');
+mb_internal_encoding('UTF-8');
+
+$CFG = is_file(ROOT . '/config/config.local.php') ? require ROOT . '/config/config.local.php' : null;
+if (!$CFG && !defined('INSTALLING')) { header('Location: install.php'); exit; }
+
+$https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+session_name('possid');
+session_set_cookie_params(['lifetime' => 60 * 60 * 24 * 14, 'path' => base_path(), 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
+ini_set('session.gc_maxlifetime', (string)(60 * 60 * 24 * 14));
+ini_set('session.use_strict_mode', '1');
+/* Sesiones en carpeta propia: el hosting compartido borra las suyas a los pocos minutos */
+upload_dirs(); $sd = ROOT . '/uploads/private/sesiones'; if (!is_dir($sd)) @mkdir($sd, 0700); if (is_writable($sd)) { session_save_path($sd); ini_set('session.gc_probability', '1'); ini_set('session.gc_divisor', '200'); }
+session_start();
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: same-origin');
+
+set_exception_handler(function ($e) {
+    if (!$e instanceof UserError) error_log($e);
+    http_response_code($e instanceof UserError ? 400 : 500);
+    $msg = $e instanceof UserError ? $e->getMessage() : 'Ocurrió un error inesperado. Intenta de nuevo.';
+    if (defined('JSON_API')) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE); exit; }
+    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;padding:40px;text-align:center"><h2>' . h($msg) . '</h2><p><a href="javascript:history.back()">Volver</a></p>';
+    exit;
+});
+
+class UserError extends Exception {}
+function fail($m) { throw new UserError($m); }
+
+/* ---------- Base de datos ---------- */
+function db_connect($c) {
+    $pdo = new PDO("mysql:host={$c['host']};dbname={$c['name']};charset=utf8mb4", $c['user'], $c['pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+    $pdo->exec("SET time_zone='-06:00', sql_mode='STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION', NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
+    return $pdo;
+}
+function db() { static $p; global $CFG; if (!$p) $p = db_connect($CFG['db']); return $p; }
+function q($sql, $a = []) { $s = db()->prepare($sql); $s->execute($a); return $s; }
+function rows($sql, $a = []) { return q($sql, $a)->fetchAll(); }
+function row($sql, $a = []) { $r = q($sql, $a)->fetch(); return $r ?: null; }
+function val($sql, $a = []) { return q($sql, $a)->fetchColumn(); }
+function ins($t, $d) {
+    q("INSERT INTO `$t` (`" . implode('`,`', array_keys($d)) . '`) VALUES (' . implode(',', array_fill(0, count($d), '?')) . ')', array_values($d));
+    return (int)db()->lastInsertId();
+}
+/* Actualiza una fila del negocio actual ($bid null = tablas de plataforma) */
+function upd($t, $d, $id, $bid = null) {
+    $a = array_values($d); $a[] = $id; $w = 'id=?';
+    if ($bid !== null) { $w .= ' AND business_id=?'; $a[] = $bid; }
+    return q("UPDATE `$t` SET `" . implode('`=?,`', array_keys($d)) . "`=? WHERE $w", $a)->rowCount();
+}
+function tx($fn) {
+    if (db()->inTransaction()) return $fn();
+    db()->beginTransaction();
+    try { $r = $fn(); db()->commit(); return $r; }
+    catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+}
+
+/* ---------- Utilidades ---------- */
+function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+function base_path() { $d = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')); return rtrim($d, '/') . '/'; }
+function base_url() { global $https; return ($https ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'localhost') . base_path(); }
+function url($p, $q = []) { return 'index.php?' . http_build_query(['p' => $p] + $q); }
+function go($u) { header('Location: ' . $u); exit; }
+function p($k, $d = '') { $v = $_POST[$k] ?? $d; return is_string($v) ? trim($v) : $v; }
+function g($k, $d = '') { $v = $_GET[$k] ?? $d; return is_string($v) ? trim($v) : $d; }
+function cut($s, $n) { return mb_substr(trim((string)$s), 0, $n); }
+/* Dinero en centavos para no arrastrar errores de punto flotante */
+function cents($v) { return (int)round(((float)str_replace(',', '', (string)$v)) * 100); }
+function dec($c) { return number_format($c / 100, 2, '.', ''); }
+function num($v, $min = 0, $max = 99999999) { $f = (float)str_replace(',', '', (string)$v); if (!is_finite($f) || $f < $min || $f > $max) fail('Revisa los números ingresados.'); return $f; }
+function money($v) { global $B; $v = round((float)$v, 2); return ($v < 0 ? '-' : '') . ($B['currency'] ?? pset('currency', 'Q')) . number_format(abs($v), 2); }
+function qty($v) { return rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0'), '.'); }
+function dt($s) { return $s ? date('d/m/Y H:i', strtotime($s)) : ''; }
+function d($s) { return $s ? date('d/m/Y', strtotime($s)) : ''; }
+function vdate($s, $def = null) { $x = DateTime::createFromFormat('!Y-m-d', (string)$s); return $x && $x->format('Y-m-d') === $s ? $s : ($def ?? date('Y-m-d')); }
+function token($n = 16) { return bin2hex(random_bytes($n)); }
+function hexcolor($s, $def) { return preg_match('/^#[0-9a-fA-F]{6}$/', (string)$s) ? strtolower($s) : $def; }
+function lum($hex) { $l = 0; foreach ([[1, .2126], [3, .7152], [5, .0722]] as $x) { $c = hexdec(substr($hex, $x[0], 2)) / 255; $l += $x[1] * ($c <= .03928 ? $c / 12.92 : pow(($c + .055) / 1.055, 2.4)); } return $l; }
+function on_color($hex) { return lum($hex) > .36 ? '#1b2433' : '#ffffff'; }
+/* Versión del color con contraste suficiente para usarse como texto sobre blanco */
+function ink_color($hex) { for ($i = 0; $i < 12 && 1.05 / (lum($hex) + .05) < 4.6; $i++) { $o = '#'; foreach ([1, 3, 5] as $k) $o .= sprintf('%02x', (int)(hexdec(substr($hex, $k, 2)) * .88)); $hex = $o; } return $hex; }
+function flash($m, $t = 'ok') { $_SESSION['flash'][] = [$t, $m]; }
+function out($d) { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); echo json_encode($d + ['ok' => true], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); exit; }
+function js($d) { return json_encode($d, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); }
+
+function csrf() { if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = token(); return $_SESSION['csrf']; }
+function csrf_field() { return '<input type="hidden" name="_t" value="' . csrf() . '">'; }
+function csrf_check() {
+    $t = $_POST['_t'] ?? ($_SERVER['HTTP_X_CSRF'] ?? '');
+    if (!is_string($t) || !hash_equals(csrf(), $t)) fail('La página venció. Recárgala e intenta de nuevo.');
+}
+
+/* Ajustes de la plataforma */
+function pset($k, $def = '') {
+    static $s = null;
+    if ($s === null) { $s = []; try { foreach (rows('SELECT k,v FROM settings') as $r) $s[$r['k']] = $r['v']; } catch (Throwable $e) {} }
+    return isset($s[$k]) && $s[$k] !== '' ? $s[$k] : $def;
+}
+function pset_save($k, $v) { q('INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)', [$k, $v]); }
+
+/* ---------- Archivos ---------- */
+function upload_dirs() {
+    foreach (['public', 'private'] as $x) {
+        $dir = ROOT . "/uploads/$x"; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+        $f = "$dir/.htaccess";
+        if (!is_file($f)) @file_put_contents($f, $x === 'private'
+            ? "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n"
+            : "<FilesMatch \"\\.(php|phtml|phar|php\\d|cgi|pl)$\">\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n</FilesMatch>\n");
+    }
+}
+/* Guarda una imagen (o PDF si es voucher) y devuelve su nombre; null si no se envió nada. */
+function upload($field, $where = 'public', $max = 1000) {
+    $f = $_FILES[$field] ?? null;
+    if (!$f || is_array($f['error']) || $f['error'] === UPLOAD_ERR_NO_FILE) return null;
+    if ($f['error'] !== UPLOAD_ERR_OK) fail('No se pudo subir el archivo. Puede ser muy pesado.');
+    if ($f['size'] > 10 * 1024 * 1024) fail('El archivo pesa más de 10 MB.');
+    upload_dirs();
+    $info = @getimagesize($f['tmp_name']);
+    $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
+    $dir = ROOT . "/uploads/$where/";
+    if (!$info || !isset($types[$info[2]])) {
+        if ($where === 'private' && file_get_contents($f['tmp_name'], false, null, 0, 5) === '%PDF-') {
+            $n = token() . '.pdf'; if (!move_uploaded_file($f['tmp_name'], $dir . $n)) fail('No se pudo guardar el archivo.'); return $n;
+        }
+        fail($where === 'private' ? 'Sube una imagen JPG, PNG, WebP o un PDF.' : 'Sube una imagen JPG, PNG o WebP.');
+    }
+    $ext = $types[$info[2]]; $n = token() . '.' . $ext;
+    if ($info[0] * $info[1] > 50000000) fail('La imagen es demasiado grande.');
+    $src = null;
+    if (function_exists('imagecreatetruecolor')) {
+        @ini_set('memory_limit', '384M');
+        $fn = ['jpg' => 'imagecreatefromjpeg', 'png' => 'imagecreatefrompng', 'webp' => 'imagecreatefromwebp'][$ext];
+        if (function_exists($fn)) $src = @$fn($f['tmp_name']);
+    }
+    if ($src) {
+        if ($ext === 'jpg' && function_exists('exif_read_data')) {
+            $ex = @exif_read_data($f['tmp_name']); $rot = [3 => 180, 6 => -90, 8 => 90][$ex['Orientation'] ?? 0] ?? 0;
+            if ($rot) $src = imagerotate($src, $rot, 0);
+        }
+        $w = imagesx($src); $hh = imagesy($src); $k = min(1, $max / max($w, $hh)); $nw = max(1, (int)($w * $k)); $nh = max(1, (int)($hh * $k));
+        $im = imagecreatetruecolor($nw, $nh); imagealphablending($im, false); imagesavealpha($im, true);
+        imagecopyresampled($im, $src, 0, 0, 0, 0, $nw, $nh, $w, $hh);
+        $ok = $ext === 'jpg' ? imagejpeg($im, $dir . $n, 84) : ($ext === 'png' ? imagepng($im, $dir . $n, 7) : imagewebp($im, $dir . $n, 84));
+        if ($ok) return $n;
+    }
+    if (!move_uploaded_file($f['tmp_name'], $dir . $n)) fail('No se pudo guardar la imagen.');
+    return $n;
+}
+function img($n) { return $n ? 'uploads/public/' . rawurlencode($n) : ''; }
+function drop_file($n, $where = 'public') { if ($n) @unlink(ROOT . "/uploads/$where/" . basename($n)); }
+
+/* ---------- Usuarios y permisos ---------- */
+const ROLES = ['propietario' => 'Propietario', 'cajero' => 'Cajero', 'mesero' => 'Mesero', 'cocina' => 'Cocina'];
+const METHODS = ['efectivo' => 'Efectivo', 'tarjeta' => 'Tarjeta', 'transferencia' => 'Transferencia', 'otro' => 'Otro'];
+const CYCLES = ['mensual' => ['Mensual', '+1 month'], 'trimestral' => ['Trimestral', '+3 months'], 'semestral' => ['Semestral', '+6 months'], 'anual' => ['Anual', '+1 year']];
+const PERMS = [
+    'cajero' => ['mesas', 'orden', 'cocina', 'ventas', 'caja', 'clientes', 'gastos', 'cobrar', 'perfil'],
+    'mesero' => ['mesas', 'orden', 'cocina', 'perfil'],
+    'cocina' => ['cocina', 'perfil'],
+];
+function user() {
+    static $u = false;
+    if ($u === false) $u = empty($_SESSION['uid']) ? null : row('SELECT * FROM users WHERE id=? AND active=1', [$_SESSION['uid']]);
+    return $u;
+}
+function is_super() { $u = user(); return $u && $u['role'] === 'super'; }
+function can($perm) {
+    $u = user(); if (!$u) return false;
+    if ($u['role'] === 'super' || $u['role'] === 'propietario') return true;
+    return in_array($perm, PERMS[$u['role']] ?? [], true);
+}
+function need($perm) { if (!can($perm)) fail('Tu usuario no tiene permiso para esto.'); }
+/* Negocio activo: el del usuario, o el que el administrador abrió con "Entrar". */
+function business() {
+    static $b = false;
+    if ($b === false) { $u = user(); $id = $u ? ($u['role'] === 'super' ? ($_SESSION['as_biz'] ?? 0) : $u['business_id']) : 0; $b = $id ? row('SELECT * FROM businesses WHERE id=?', [$id]) : null; }
+    return $b;
+}
+function membership_ok($b) {
+    if (!$b || $b['status'] !== 'activo') return false;
+    return !$b['due_date'] || date('Y-m-d') <= date('Y-m-d', strtotime($b['due_date'] . ' +' . (int)pset('grace_days', 3) . ' days'));
+}
+function days_left($b) { return $b['due_date'] ? (int)round((strtotime($b['due_date']) - strtotime(date('Y-m-d'))) / 86400) : 9999; }
+
+/* Fila de una tabla, solo si es del negocio actual */
+function own($t, $id) { global $B; $r = row("SELECT * FROM `$t` WHERE id=? AND business_id=?", [(int)$id, $B['id']]); if (!$r) fail('No se encontró el registro.'); return $r; }
+
+if ($CFG && !defined('INSTALLING')) {
+    require_once __DIR__ . '/schema.php';
+    if ((int)pset('schema', 0) < SCHEMA_VERSION) migrate();
+}

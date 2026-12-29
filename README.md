@@ -1,6 +1,11 @@
-# PASTELERIA
+# Mesa Lista (repo PASTELERIA)
 
-Sistema POS con gestión de mesas (PHP 7.4 + MySQL).
+POS con gestión de mesas para varios negocios. PHP 7.4 + MySQL, sin dependencias en el servidor.
 
-Deploy automático por FTPS a `dc.nuevaexpress.com` en cada push a `main` (`.github/workflows/deploy.yml`).
-La configuración de la base de datos va en `config/config.local.php`, solo en el servidor.
+- `install.php`: instalador, se bloquea al terminar. Guarda la conexión en `config/config.local.php` (solo en el servidor).
+- `index.php?p=...`: panel. Páginas en `app/pages/`.
+- `api.php`: mesas, pedidos, cocina y cobros. Lógica en `app/orders.php`.
+- `menu.php` y `menu_api.php`: menú QR del cliente.
+- `app/schema.php`: tablas. Al cambiar el esquema, subir `SCHEMA_VERSION`; se actualiza solo.
+
+Deploy automático por FTPS a `dc.nuevaexpress.com` en cada push a `main`. No toca `config/config.local.php` ni `uploads/`.

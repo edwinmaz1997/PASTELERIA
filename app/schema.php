@@ -1,0 +1,41 @@
+<?php
+defined('APP') || exit;
+const SCHEMA_VERSION = 1;
+
+/* Crea o actualiza las tablas. Al cambiar el esquema: subir SCHEMA_VERSION y agregar el ALTER en $steps. */
+function migrate() {
+    $o = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    $id = 'id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY'; $b = 'business_id INT UNSIGNED NOT NULL'; $m = 'DECIMAL(12,2) NOT NULL DEFAULT 0';
+    $T = [
+    'settings' => 'k VARCHAR(60) PRIMARY KEY, v TEXT',
+    'login_attempts' => "$id, ip VARCHAR(45) NOT NULL, email VARCHAR(150) NOT NULL, created_at DATETIME NOT NULL, KEY (ip,created_at), KEY (email,created_at)",
+    'businesses' => "$id, name VARCHAR(120) NOT NULL, kind VARCHAR(60) NOT NULL DEFAULT '', nit VARCHAR(30) NOT NULL DEFAULT '', phone VARCHAR(40) NOT NULL DEFAULT '', email VARCHAR(150) NOT NULL DEFAULT '', address VARCHAR(255) NOT NULL DEFAULT '',
+        logo VARCHAR(60) NULL, cover VARCHAR(60) NULL, color VARCHAR(7) NOT NULL DEFAULT '#b3123f', color2 VARCHAR(7) NOT NULL DEFAULT '#1f3d4d', currency VARCHAR(5) NOT NULL DEFAULT 'Q',
+        ticket_width TINYINT NOT NULL DEFAULT 80, ticket_footer VARCHAR(255) NOT NULL DEFAULT '¡Gracias por su compra!', tip_percent TINYINT NOT NULL DEFAULT 10, welcome VARCHAR(255) NOT NULL DEFAULT '', bank_info TEXT NULL,
+        qr_orders TINYINT NOT NULL DEFAULT 1, qr_auto TINYINT NOT NULL DEFAULT 0, qr_voucher TINYINT NOT NULL DEFAULT 1,
+        price $m, cycle VARCHAR(12) NOT NULL DEFAULT 'mensual', due_date DATE NULL, status VARCHAR(12) NOT NULL DEFAULT 'activo', notes TEXT NULL, order_seq INT UNSIGNED NOT NULL DEFAULT 0, created_at DATETIME NOT NULL",
+    'users' => "$id, business_id INT UNSIGNED NULL, name VARCHAR(100) NOT NULL, email VARCHAR(150) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL, role VARCHAR(15) NOT NULL, active TINYINT NOT NULL DEFAULT 1, last_login DATETIME NULL, created_at DATETIME NOT NULL, KEY (business_id)",
+    'membership_payments' => "$id, $b, amount $m, method VARCHAR(15) NOT NULL, reference VARCHAR(80) NOT NULL DEFAULT '', voucher VARCHAR(60) NULL, cycle VARCHAR(12) NOT NULL, period_from DATE NULL, period_to DATE NULL, status VARCHAR(12) NOT NULL DEFAULT 'pendiente', notes VARCHAR(255) NOT NULL DEFAULT '', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, reviewed_at DATETIME NULL, KEY (business_id), KEY (status)",
+    'areas' => "$id, $b, name VARCHAR(60) NOT NULL, sort INT NOT NULL DEFAULT 0, KEY (business_id)",
+    'mesas' => "$id, $b, area_id INT UNSIGNED NULL, name VARCHAR(40) NOT NULL, capacity TINYINT UNSIGNED NOT NULL DEFAULT 4, shape VARCHAR(10) NOT NULL DEFAULT 'cuadrada', token CHAR(32) NOT NULL UNIQUE, active TINYINT NOT NULL DEFAULT 1, sort INT NOT NULL DEFAULT 0, KEY (business_id)",
+    'categories' => "$id, $b, name VARCHAR(60) NOT NULL, icon VARCHAR(16) NOT NULL DEFAULT '', sort INT NOT NULL DEFAULT 0, KEY (business_id)",
+    'products' => "$id, $b, category_id INT UNSIGNED NULL, type VARCHAR(10) NOT NULL DEFAULT 'estandar', name VARCHAR(120) NOT NULL, description VARCHAR(500) NOT NULL DEFAULT '', sku VARCHAR(50) NOT NULL DEFAULT '', price $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, track_stock TINYINT NOT NULL DEFAULT 0, stock $m, min_stock $m, image VARCHAR(60) NULL, in_menu TINYINT NOT NULL DEFAULT 1, kitchen TINYINT NOT NULL DEFAULT 0, available TINYINT NOT NULL DEFAULT 1, active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL, KEY (business_id,active)",
+    'stock_moves' => "$id, $b, product_id INT UNSIGNED NOT NULL, qty $m, stock_after $m, reason VARCHAR(15) NOT NULL, ref VARCHAR(80) NOT NULL DEFAULT '', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,product_id)",
+    'customers' => "$id, $b, name VARCHAR(120) NOT NULL, nit VARCHAR(30) NOT NULL DEFAULT '', phone VARCHAR(40) NOT NULL DEFAULT '', email VARCHAR(150) NOT NULL DEFAULT '', address VARCHAR(255) NOT NULL DEFAULT '', notes VARCHAR(255) NOT NULL DEFAULT '', active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL, KEY (business_id)",
+    'suppliers' => "$id, $b, name VARCHAR(120) NOT NULL, nit VARCHAR(30) NOT NULL DEFAULT '', phone VARCHAR(40) NOT NULL DEFAULT '', email VARCHAR(150) NOT NULL DEFAULT '', address VARCHAR(255) NOT NULL DEFAULT '', notes VARCHAR(255) NOT NULL DEFAULT '', active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL, KEY (business_id)",
+    'purchases' => "$id, $b, supplier_id INT UNSIGNED NULL, date DATE NOT NULL, doc VARCHAR(60) NOT NULL DEFAULT '', method VARCHAR(15) NOT NULL DEFAULT 'efectivo', total $m, status VARCHAR(12) NOT NULL DEFAULT 'pagada', voucher VARCHAR(60) NULL, notes VARCHAR(255) NOT NULL DEFAULT '', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,date)",
+    'purchase_items' => "$id, purchase_id INT UNSIGNED NOT NULL, product_id INT UNSIGNED NOT NULL, name VARCHAR(120) NOT NULL, qty $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, KEY (purchase_id)",
+    'expenses' => "$id, $b, category VARCHAR(60) NOT NULL, description VARCHAR(255) NOT NULL DEFAULT '', amount $m, date DATE NOT NULL, method VARCHAR(15) NOT NULL DEFAULT 'efectivo', voucher VARCHAR(60) NULL, cash_session_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,date), KEY (cash_session_id)",
+    'cash_sessions' => "$id, $b, user_id INT UNSIGNED NOT NULL, opening $m, opened_at DATETIME NOT NULL, closed_at DATETIME NULL, closed_by INT UNSIGNED NULL, expected DECIMAL(12,2) NULL, counted DECIMAL(12,2) NULL, notes VARCHAR(255) NOT NULL DEFAULT '', KEY (business_id,closed_at)",
+    'orders' => "$id, $b, number INT UNSIGNED NOT NULL, type VARCHAR(10) NOT NULL DEFAULT 'mesa', mesa_id INT UNSIGNED NULL, label VARCHAR(80) NOT NULL DEFAULT '', customer_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, status VARCHAR(10) NOT NULL DEFAULT 'abierta', subtotal $m, discount $m, tip $m, total $m, void_reason VARCHAR(255) NOT NULL DEFAULT '', opened_at DATETIME NOT NULL, closed_at DATETIME NULL, KEY (business_id,status), KEY (business_id,closed_at), KEY (mesa_id,status)",
+    'order_guests' => "$id, order_id INT UNSIGNED NOT NULL, name VARCHAR(40) NOT NULL, token CHAR(32) NOT NULL DEFAULT '', color TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY (order_id)",
+    'order_items' => "$id, order_id INT UNSIGNED NOT NULL, product_id INT UNSIGNED NOT NULL, guest_id INT UNSIGNED NULL, name VARCHAR(120) NOT NULL, qty $m, price $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, notes VARCHAR(160) NOT NULL DEFAULT '', status VARCHAR(15) NOT NULL, stocked TINYINT NOT NULL DEFAULT 0, source VARCHAR(5) NOT NULL DEFAULT 'staff', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, sent_at DATETIME NULL, KEY (order_id), KEY (status), KEY (product_id)",
+    'payments' => "$id, $b, order_id INT UNSIGNED NOT NULL, guest_id INT UNSIGNED NULL, cash_session_id INT UNSIGNED NULL, amount $m, tip $m, received DECIMAL(12,2) NULL, method VARCHAR(15) NOT NULL, reference VARCHAR(80) NOT NULL DEFAULT '', voucher VARCHAR(60) NULL, status VARCHAR(12) NOT NULL DEFAULT 'confirmado', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (order_id), KEY (cash_session_id), KEY (business_id,status)",
+    'calls' => "$id, $b, mesa_id INT UNSIGNED NOT NULL, order_id INT UNSIGNED NULL, kind VARCHAR(10) NOT NULL, detail VARCHAR(160) NOT NULL DEFAULT '', done TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY (business_id,done), KEY (mesa_id)",
+    ];
+    foreach ($T as $n => $cols) db()->exec("CREATE TABLE IF NOT EXISTS `$n` ($cols) $o");
+    $steps = [];
+    $from = (int)val("SELECT v FROM settings WHERE k='schema'");
+    foreach ($steps as $v => $sqls) if ($from && $from < $v) foreach ($sqls as $s) db()->exec($s);
+    pset_save('schema', SCHEMA_VERSION);
+}

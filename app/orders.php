@@ -1,0 +1,165 @@
+<?php
+defined('APP') || exit;
+/* Lógica de pedidos: mesas, personas, inventario, cobros. La usan el panel y el menú QR. */
+
+/* Reparte $total centavos según pesos, sin perder ni un centavo. */
+function allocate($total, $w) {
+    $sum = array_sum($w); $o = []; $rem = [];
+    if ($sum <= 0) return array_map(function () { return 0; }, $w);
+    foreach ($w as $k => $x) { $e = $total * $x / $sum; $o[$k] = (int)floor($e + 1e-9); $rem[$k] = $e - $o[$k]; }
+    $left = $total - array_sum($o); arsort($rem);
+    foreach ($rem as $k => $_) { if ($left-- <= 0) break; $o[$k]++; }
+    return $o;
+}
+function order_lock($id) { global $B; $o = row('SELECT * FROM orders WHERE id=? AND business_id=? FOR UPDATE', [(int)$id, $B['id']]); if (!$o) fail('No se encontró el pedido.'); return $o; }
+function order_open($id) { $o = order_lock($id); if ($o['status'] !== 'abierta') fail('Este pedido ya está cerrado.'); return $o; }
+
+function order_create($type, $mesa_id = null, $label = '') {
+    global $B; $u = user();
+    q('UPDATE businesses SET order_seq=LAST_INSERT_ID(order_seq+1) WHERE id=?', [$B['id']]);
+    $n = (int)val('SELECT LAST_INSERT_ID()');
+    return ins('orders', ['business_id' => $B['id'], 'number' => $n, 'type' => $type, 'mesa_id' => $mesa_id, 'label' => cut($label, 80), 'user_id' => $u['id'] ?? null, 'opened_at' => date('Y-m-d H:i:s')]);
+}
+/* Pedido abierto de la mesa; lo crea si no hay. Bloquea la mesa para que dos personas no abran dos cuentas. */
+function mesa_order($mesa_id, $create = true) {
+    global $B;
+    $m = row('SELECT * FROM mesas WHERE id=? AND business_id=? AND active=1 FOR UPDATE', [(int)$mesa_id, $B['id']]); if (!$m) fail('La mesa no existe.');
+    $id = (int)val("SELECT id FROM orders WHERE mesa_id=? AND status='abierta' ORDER BY id LIMIT 1", [$m['id']]);
+    return $id ?: ($create ? order_create('mesa', $m['id']) : 0);
+}
+
+function stock_move($product_id, $delta, $reason, $ref = '', $strict = true) {
+    global $B;
+    $p = row('SELECT * FROM products WHERE id=? AND business_id=? FOR UPDATE', [$product_id, $B['id']]);
+    if (!$p || !$p['track_stock'] || $p['type'] !== 'estandar') return false;
+    $new = round($p['stock'] + $delta, 2);
+    if ($strict && $delta < 0 && $new < 0) fail('No hay suficiente existencia de ' . $p['name'] . '. Quedan ' . qty($p['stock']) . '.');
+    q('UPDATE products SET stock=? WHERE id=?', [$new, $p['id']]);
+    ins('stock_moves', ['business_id' => $B['id'], 'product_id' => $p['id'], 'qty' => $delta, 'stock_after' => $new, 'reason' => $reason, 'ref' => cut($ref, 80), 'user_id' => user()['id'] ?? null, 'created_at' => date('Y-m-d H:i:s')]);
+    return true;
+}
+
+function add_items($o, $lines, $source, $auto) {
+    global $B; if (!is_array($lines) || !$lines) fail('No hay productos para agregar.');
+    if (count($lines) > 80) fail('Son demasiados productos en un solo envío.');
+    $now = date('Y-m-d H:i:s'); $gs = array_column(rows('SELECT id FROM order_guests WHERE order_id=?', [$o['id']]), 'id'); $need = [];
+    foreach ($lines as $l) {
+        $p = row('SELECT * FROM products WHERE id=? AND business_id=? AND active=1', [(int)($l['product_id'] ?? 0), $B['id']]);
+        if (!$p || !$p['available'] || ($source === 'qr' && !$p['in_menu'])) fail(($p ? $p['name'] : 'Un producto') . ' ya no está disponible.');
+        $qty = $source === 'qr' ? (float)(int)num($l['qty'] ?? 0, 1, 50) : round(num($l['qty'] ?? 0, 0.01, 9999), 2);
+        $g = (int)($l['guest_id'] ?? 0); if ($g && !in_array($g, $gs)) $g = 0;
+        if (!$auto && $p['track_stock']) { $need[$p['id']] = ($need[$p['id']] ?? 0) + $qty; if ($need[$p['id']] > $p['stock']) fail('Solo quedan ' . qty(max(0, $p['stock'])) . ' de ' . $p['name'] . '.'); }
+        $id = ins('order_items', ['order_id' => $o['id'], 'product_id' => $p['id'], 'guest_id' => $g ?: null, 'name' => $p['name'], 'qty' => $qty, 'price' => $p['price'], 'cost' => $p['cost'], 'notes' => cut($l['notes'] ?? '', 160), 'status' => 'por_confirmar', 'source' => $source, 'user_id' => user()['id'] ?? null, 'created_at' => $now]);
+        if ($auto) accept_item($o, row('SELECT * FROM order_items WHERE id=?', [$id]), $now);
+    }
+    recalc($o['id']);
+}
+function accept_item($o, $it, $now = null) {
+    if ($it['status'] !== 'por_confirmar') return;
+    $k = val('SELECT kitchen FROM products WHERE id=?', [$it['product_id']]);
+    $s = stock_move($it['product_id'], -$it['qty'], 'venta', 'Pedido #' . $o['number']);
+    q('UPDATE order_items SET status=?, stocked=?, sent_at=? WHERE id=?', [$k ? 'pendiente' : 'entregado', $s ? 1 : 0, $now ?: date('Y-m-d H:i:s'), $it['id']]);
+}
+/* Quita un producto (o parte de su cantidad) y regresa la existencia. */
+function cancel_item($o, $it, $qty = null) {
+    if ($it['status'] === 'cancelado') return;
+    $qty = $qty ? min($qty, (float)$it['qty']) : (float)$it['qty'];
+    if ($it['stocked']) stock_move($it['product_id'], $qty, 'devolucion', 'Pedido #' . $o['number'], false);
+    if ($qty < $it['qty']) q('UPDATE order_items SET qty=qty-? WHERE id=?', [$qty, $it['id']]);
+    else q("UPDATE order_items SET status='cancelado' WHERE id=?", [$it['id']]);
+}
+function paid_cents($oid) { return cents(val("SELECT COALESCE(SUM(amount),0) FROM payments WHERE order_id=? AND status='confirmado'", [$oid])); }
+function recalc($oid) {
+    $sub = 0; foreach (rows("SELECT qty,price FROM order_items WHERE order_id=? AND status NOT IN ('cancelado','por_confirmar')", [$oid]) as $i) $sub += (int)round($i['qty'] * cents($i['price']));
+    $disc = min($sub, cents(val('SELECT discount FROM orders WHERE id=?', [$oid]))); $total = $sub - $disc;
+    if ($total < paid_cents($oid)) fail('Ese cambio deja el total por debajo de lo que ya se pagó.');
+    q('UPDATE orders SET subtotal=?, discount=?, total=? WHERE id=?', [dec($sub), dec($disc), dec($total), $oid]);
+    return $total;
+}
+
+/* Estado completo del pedido, con lo que debe cada persona. */
+function order_state($oid) {
+    global $B;
+    $o = row('SELECT o.*, m.name mesa, c.name customer, c.nit customer_nit FROM orders o LEFT JOIN mesas m ON m.id=o.mesa_id LEFT JOIN customers c ON c.id=o.customer_id WHERE o.id=? AND o.business_id=?', [(int)$oid, $B['id']]);
+    if (!$o) fail('No se encontró el pedido.');
+    $items = rows("SELECT id,product_id,guest_id,name,qty,price,notes,status,source FROM order_items WHERE order_id=? AND status<>'cancelado' ORDER BY id", [$o['id']]);
+    $guests = rows('SELECT id,name,color FROM order_guests WHERE order_id=? ORDER BY id', [$o['id']]);
+    $pays = rows("SELECT id,guest_id,amount,tip,method,reference,voucher,status,created_at FROM payments WHERE order_id=? AND status IN ('confirmado','pendiente') ORDER BY id", [$o['id']]);
+    $gross = []; $wait = []; foreach ($guests as $g) { $gross[$g['id']] = 0; $wait[$g['id']] = 0; }
+    $shared = 0; $swait = 0; $unc = 0;
+    foreach ($items as &$i) {
+        $c = (int)round($i['qty'] * cents($i['price'])); $i['total'] = $c / 100; $i['qty'] = (float)$i['qty']; $i['price'] = (float)$i['price'];
+        $p = $i['status'] === 'por_confirmar'; if ($p) $unc += $c;
+        if ($i['guest_id'] && isset($gross[$i['guest_id']])) { if ($p) $wait[$i['guest_id']] += $c; else $gross[$i['guest_id']] += $c; }
+        else { if ($p) $swait += $c; else $shared += $c; }
+    } unset($i);
+    $even = array_map(function () { return 1; }, $gross); $sh = allocate($shared, $even); $sw = allocate($swait, $even);
+    foreach ($gross as $k => $_) { $gross[$k] += $sh[$k]; $wait[$k] += $sw[$k]; }
+    $total = cents($o['total']); $paid = 0; $pend = 0; $gp = [];
+    foreach ($pays as &$x) { $a = cents($x['amount']); if ($x['status'] === 'confirmado') { $paid += $a; if ($x['guest_id']) $gp[$x['guest_id']] = ($gp[$x['guest_id']] ?? 0) + $a; } else $pend += $a; $x['amount'] = (float)$x['amount']; $x['tip'] = (float)$x['tip']; } unset($x);
+    $left = max(0, $total - $paid); $net = allocate($total, $gross); $due = [];
+    foreach ($net as $k => $n) $due[$k] = max(0, $n - ($gp[$k] ?? 0));
+    if (array_sum($due) !== $left) $due = array_sum($due) ? allocate($left, $due) : $due; // pagos generales o de más se reparten entre los demás
+    foreach ($guests as &$g) { $k = $g['id']; $g += ['share' => $net[$k] / 100, 'shared' => $sh[$k] / 100, 'paid' => ($gp[$k] ?? 0) / 100, 'due' => $due[$k] / 100, 'waiting' => $wait[$k] / 100]; } unset($g);
+    return ['id' => (int)$o['id'], 'number' => (int)$o['number'], 'type' => $o['type'], 'mesa_id' => $o['mesa_id'], 'mesa' => $o['mesa'], 'label' => $o['label'], 'status' => $o['status'], 'customer_id' => $o['customer_id'], 'customer' => $o['customer'], 'opened_at' => $o['opened_at'],
+        'items' => $items, 'guests' => $guests, 'payments' => $pays, 'subtotal' => (float)$o['subtotal'], 'discount' => (float)$o['discount'], 'total' => $total / 100, 'paid' => $paid / 100, 'pending' => $pend / 100, 'left' => $left / 100, 'unconfirmed' => $unc / 100, 'shared' => $shared / 100];
+}
+
+function add_guest($oid, $name, $token = '') {
+    $name = cut($name, 40); if ($name === '') fail('Escribe un nombre.');
+    $n = (int)val('SELECT COUNT(*) FROM order_guests WHERE order_id=?', [$oid]); if ($n >= 30) fail('Ya hay demasiadas personas en esta cuenta.');
+    return ins('order_guests', ['order_id' => $oid, 'name' => $name, 'token' => $token, 'color' => $n % 8, 'created_at' => date('Y-m-d H:i:s')]);
+}
+/* Pasa un producto (o parte) a otra persona; 0 = compartido. */
+function assign_item($o, $it, $guest, $qty = null) {
+    if ($guest && !val('SELECT 1 FROM order_guests WHERE id=? AND order_id=?', [$guest, $o['id']])) fail('Esa persona no está en la mesa.');
+    $qty = $qty ? round($qty, 2) : (float)$it['qty'];
+    if ($qty < $it['qty']) {
+        q('UPDATE order_items SET qty=qty-? WHERE id=?', [$qty, $it['id']]);
+        $n = $it; unset($n['id']); $n['qty'] = $qty; $n['guest_id'] = $guest ?: null; ins('order_items', $n);
+    } else q('UPDATE order_items SET guest_id=? WHERE id=?', [$guest ?: null, $it['id']]);
+}
+function order_item($o, $id) { $i = row("SELECT * FROM order_items WHERE id=? AND order_id=? AND status<>'cancelado'", [(int)$id, $o['id']]); if (!$i) fail('Ese producto ya no está en el pedido.'); return $i; }
+
+function cash_session() { global $B; return row('SELECT * FROM cash_sessions WHERE business_id=? AND closed_at IS NULL ORDER BY id DESC LIMIT 1', [$B['id']]); }
+/* Efectivo que debería haber en la caja */
+function cash_expected($s) {
+    $in = val("SELECT COALESCE(SUM(amount+tip),0) FROM payments WHERE cash_session_id=? AND method='efectivo' AND status='confirmado'", [$s['id']]);
+    $out = val("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE cash_session_id=? AND method='efectivo'", [$s['id']]);
+    return cents($s['opening']) + cents($in) - cents($out);
+}
+function close_if_paid($o, $force = false) {
+    $total = recalc($o['id']); $paid = paid_cents($o['id']);
+    if ($total > $paid || (!$paid && !$force)) return false;
+    $c = row("SELECT SUM(status='por_confirmar') w, SUM(status NOT IN ('por_confirmar','cancelado')) n FROM order_items WHERE order_id=?", [$o['id']]);
+    if ($c['w'] || !$c['n']) { if ($force) fail($c['w'] ? 'Hay productos por confirmar.' : 'El pedido no tiene productos.'); return false; }
+    q("UPDATE orders SET status='cobrada', closed_at=NOW(), tip=(SELECT COALESCE(SUM(tip),0) FROM payments WHERE order_id=? AND status='confirmado') WHERE id=?", [$o['id'], $o['id']]);
+    if ($o['mesa_id']) q('UPDATE calls SET done=1 WHERE mesa_id=?', [$o['mesa_id']]);
+    return true;
+}
+function pay_order($o, $d) {
+    global $B;
+    $st = order_state($o['id']); $left = cents($st['left']); $amt = cents($d['amount'] ?? 0); $tip = cents($d['tip'] ?? 0);
+    if ($amt <= 0) fail('El monto debe ser mayor a cero.');
+    if ($amt > $left) fail('El monto es mayor a lo que falta por pagar (' . money($left / 100) . ').');
+    if ($tip < 0 || $tip > 10000000) fail('Revisa la propina.');
+    $m = isset(METHODS[$d['method'] ?? '']) ? $d['method'] : 'efectivo'; $status = $d['status'] ?? 'confirmado';
+    if ($status === 'confirmado' && $amt === $left) {
+        if ($st['unconfirmed'] > 0) fail('Hay productos por confirmar. Acéptalos o recházalos antes de cobrar todo.');
+        if ($st['pending'] > 0) fail('Hay un voucher por revisar en este pedido. Revísalo antes de cobrar el resto.');
+    }
+    $g = (int)($d['guest_id'] ?? 0); if ($g && !val('SELECT 1 FROM order_guests WHERE id=? AND order_id=?', [$g, $o['id']])) $g = 0;
+    $rec = null; if ($m === 'efectivo' && ($d['received'] ?? '') !== '') { $rec = cents($d['received']); if ($rec < $amt + $tip) fail('El efectivo recibido no alcanza.'); }
+    $cs = $status === 'confirmado' ? cash_session() : null;
+    $id = ins('payments', ['business_id' => $B['id'], 'order_id' => $o['id'], 'guest_id' => $g ?: null, 'cash_session_id' => $cs['id'] ?? null, 'amount' => dec($amt), 'tip' => dec($tip), 'received' => $rec === null ? null : dec($rec), 'method' => $m, 'reference' => cut($d['reference'] ?? '', 80), 'voucher' => $d['voucher'] ?? null, 'status' => $status, 'user_id' => user()['id'] ?? null, 'created_at' => date('Y-m-d H:i:s')]);
+    return ['payment_id' => $id, 'change' => $rec === null ? 0 : ($rec - $amt - $tip) / 100, 'closed' => $status === 'confirmado' && close_if_paid($o)];
+}
+function void_order($o, $reason) {
+    foreach (rows("SELECT * FROM order_items WHERE order_id=? AND status<>'cancelado'", [$o['id']]) as $i) {
+        if ($i['stocked']) stock_move($i['product_id'], $i['qty'], 'devolucion', 'Anulación #' . $o['number'], false);
+        q("UPDATE order_items SET stocked=0, status=IF(status IN ('pendiente','preparando','listo','por_confirmar'),'cancelado',status) WHERE id=?", [$i['id']]);
+    }
+    q("UPDATE payments SET status='anulado' WHERE order_id=?", [$o['id']]);
+    q("UPDATE orders SET status='anulada', void_reason=?, closed_at=NOW() WHERE id=?", [cut($reason, 255), $o['id']]);
+    if ($o['mesa_id']) q('UPDATE calls SET done=1 WHERE mesa_id=?', [$o['mesa_id']]);
+}

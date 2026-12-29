@@ -1,0 +1,50 @@
+<?php
+defined('APP') || exit; require_once ROOT . '/app/orders.php';
+$TY = ['estandar' => 'Producto', 'servicio' => 'Servicio'];
+if ($post) {
+    $id = (int)p('id'); $a = p('act'); $back = 'index.php?' . http_build_query($_GET);
+    if ($a === 'guardar') {
+        $svc = p('type') === 'servicio'; $cat = (int)p('category_id'); if ($cat) own('categories', $cat);
+        $d = ['type' => $svc ? 'servicio' : 'estandar', 'name' => cut(p('name'), 120), 'category_id' => $cat ?: null, 'description' => cut(p('description'), 500), 'sku' => cut(p('sku'), 50), 'price' => num(p('price')), 'cost' => num(p('cost') ?: 0), 'track_stock' => !$svc && p('track_stock') ? 1 : 0, 'min_stock' => num(p('min_stock') ?: 0), 'in_menu' => p('in_menu') ? 1 : 0, 'kitchen' => p('kitchen') ? 1 : 0, 'available' => p('available') ? 1 : 0];
+        if ($d['name'] === '') fail('Escribe el nombre del producto.'); $old = $id ? own('products', $id) : null; if ($f = upload('image')) $d['image'] = $f;
+        tx(function () use ($id, $d, $B) {
+            if ($id) upd('products', $d, $id, $B['id']); else { $id = ins('products', $d + ['business_id' => $B['id'], 'created_at' => date('Y-m-d H:i:s')]); if ($d['track_stock'] && ($s = num(p('stock') ?: 0)) > 0) stock_move($id, $s, 'inicial', 'Existencia inicial'); }
+        });
+        if ($f && $old) drop_file($old['image']); flash('Producto guardado.');
+    }
+    if ($a === 'borrar') { own('products', $id); upd('products', ['active' => 0], $id, $B['id']); flash('Producto eliminado.'); }
+    if ($a === 'ajuste') { $x = own('products', $id); if (!$x['track_stock']) fail('Este producto no controla existencias.'); tx(function () use ($id) { $s = val('SELECT stock FROM products WHERE id=? FOR UPDATE', [$id]); $n = num(p('stock')); if (round($n - $s, 2) != 0) stock_move($id, round($n - $s, 2), 'ajuste', p('ref') ?: 'Conteo físico'); }); flash('Existencia actualizada.'); }
+    if ($a === 'disp') { $x = own('products', $id); upd('products', ['available' => $x['available'] ? 0 : 1], $id, $B['id']); flash($x['available'] ? $x['name'] . ' marcado como agotado.' : $x['name'] . ' disponible otra vez.'); }
+    if ($a === 'cat') { $n = cut(p('name'), 60); if ($n === '') fail('Escribe el nombre de la categoría.'); $d = ['name' => $n, 'icon' => cut(p('icon'), 4), 'sort' => (int)num(p('sort') ?: 0, 0, 999)]; $id ? upd('categories', $d, $id, $B['id']) : ins('categories', $d + ['business_id' => $B['id']]); flash('Categoría guardada.'); }
+    if ($a === 'catdel') { own('categories', $id); tx(function () use ($id, $B) { q('UPDATE products SET category_id=NULL WHERE category_id=? AND business_id=?', [$id, $B['id']]); q('DELETE FROM categories WHERE id=? AND business_id=?', [$id, $B['id']]); }); flash('Categoría eliminada. Sus productos quedaron sin categoría.'); }
+    go($back);
+}
+$cats = rows('SELECT * FROM categories WHERE business_id=? ORDER BY sort,name', [$B['id']]); $co = ['' => 'Sin categoría'] + array_column($cats, 'name', 'id');
+if ($k = (int)g('kardex')) {
+    $x = own('products', $k); page_top($x['name'], 'productos', '<a class="btn keep" href="' . url('productos') . '">' . icon('back') . '<span>Productos</span></a>');
+    [$r, $pg] = paged('SELECT s.*, u.name un FROM stock_moves s LEFT JOIN users u ON u.id=s.user_id WHERE s.product_id=? AND s.business_id=? ORDER BY s.id DESC', [$k, $B['id']]);
+    echo '<div class="figs"><div class="fig main"><span>Existencia</span><b>' . qty($x['stock']) . '</b></div><div class="fig"><span>Costo promedio</span><b>' . money($x['cost']) . '</b></div><div class="fig"><span>Precio</span><b>' . money($x['price']) . '</b></div></div><div class="panel tw"><table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="n">Cantidad</th><th class="n">Queda</th><th>Usuario</th></tr></thead><tbody>';
+    $RN = ['venta' => 'Venta', 'compra' => 'Compra', 'devolucion' => 'Devolución', 'ajuste' => 'Ajuste', 'inicial' => 'Inicial', 'anulacion' => 'Compra anulada'];
+    foreach ($r as $m) echo '<tr><td>' . dt($m['created_at']) . '</td><td>' . ($RN[$m['reason']] ?? h($m['reason'])) . '<br><small>' . h($m['ref']) . '</small></td><td class="n">' . ($m['qty'] > 0 ? '+' : '') . qty($m['qty']) . '</td><td class="n">' . qty($m['stock_after']) . '</td><td>' . h($m['un'] ?: 'Menú QR') . '</td></tr>';
+    echo '</tbody></table></div>' . $pg; page_end(); return;
+}
+$new = 'data-open="prod" data-fill=\'' . js(['in_menu' => 1, 'available' => 1, 'type' => 'estandar']) . '\'';
+page_top('Productos', 'productos', btn('Categorías', 'note', 'data-open="cats"', '') . btn('Nuevo producto', 'plus', $new));
+$w = 'p.business_id=? AND p.active=1'; $a = [$B['id']]; if (g('s') !== '') { $w .= ' AND (p.name LIKE ? OR p.sku=?)'; $a[] = '%' . g('s') . '%'; $a[] = g('s'); } if (g('c') !== '') { $w .= ' AND p.category_id=?'; $a[] = (int)g('c'); }
+$F = ['' => 'Todos', 'bajo' => 'Existencia baja', 'agotado' => 'Marcados agotados', 'servicio' => 'Servicios']; if (g('f') === 'bajo') $w .= ' AND p.track_stock=1 AND p.stock<=p.min_stock'; if (g('f') === 'agotado') $w .= ' AND p.available=0'; if (g('f') === 'servicio') $w .= " AND p.type='servicio'";
+$sel = function ($n, $o) { $h = '<select name="' . $n . '" aria-label="Filtro">'; foreach ($o as $k => $v) $h .= '<option value="' . h($k) . '"' . ((string)$k === g($n) ? ' selected' : '') . '>' . h($v) . '</option>'; return $h . '</select>'; };
+echo searchbar('Buscar por nombre o código', $sel('c', ['' => 'Todas las categorías'] + array_column($cats, 'name', 'id')) . $sel('f', $F));
+[$r, $pg] = paged("SELECT p.*, c.name cat, c.icon ci FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE $w ORDER BY c.sort,c.name,p.name", $a);
+if (!$r) echo blank($a === [$B['id']] && g('f') === '' ? 'Agrega tu primer producto' : 'No hay resultados', 'Lo que agregues aparece en la venta y en el menú QR de tus mesas.', btn('Nuevo producto', 'plus', $new));
+else { echo '<div class="list">'; foreach ($r as $x) {
+    $low = $x['track_stock'] && $x['stock'] <= $x['min_stock'];
+    echo '<div class="lrow' . ($x['available'] ? '' : ' off') . '">' . ($x['image'] ? '<img class="thumb" loading="lazy" src="' . h(img($x['image'])) . '" alt="">' : '<span class="thumb">' . h($x['ci'] ?: mb_substr($x['name'], 0, 1)) . '</span>') . '<div class="m"><strong>' . h($x['name']) . '</strong><small>' . h($x['cat'] ?: 'Sin categoría') . ($x['cost'] > 0 ? ', gana ' . money($x['price'] - $x['cost']) : '') . '</small></div><span class="amt">' . money($x['price']) . '</span>' . ($x['type'] === 'servicio' ? pill('Servicio', 'info') : ($x['track_stock'] ? pill(qty($x['stock']) . ' disp.', $low ? 'bad' : 'good') : '')) . (!$x['available'] ? pill('Agotado', 'bad') : '') . '<div class="do">';
+    echo act_btn('disp', $x['id'], $x['available'] ? 'Marcar agotado' : 'Marcar disponible', $x['available'] ? 'ban' : 'check');
+    if ($x['track_stock']) echo '<button class="ib" data-open="aj" data-title="Existencia de ' . h($x['name']) . '" data-fill=\'' . js(['id' => $x['id'], 'stock' => qty($x['stock'])]) . '\' title="Ajustar existencia" aria-label="Ajustar existencia">' . icon('swap') . '</button><a class="ib" href="' . url('productos', ['kardex' => $x['id']]) . '" title="Movimientos" aria-label="Movimientos">' . icon('note') . '</a>';
+    echo edit_btn('prod', ['cost' => round($x['cost'], 2)] + array_diff_key($x, ['stock' => 1]), 'Editar producto') . act_btn('borrar', $x['id'], 'Eliminar', 'trash', '¿Eliminar ' . $x['name'] . '? Las ventas anteriores se conservan.', 'bad') . '</div></div>';
+} echo '</div>' . $pg; }
+echo modal('prod', 'Nuevo producto', select_f('Tipo', 'type', $TY) . select_f('Categoría', 'category_id', $co) . field('Nombre', 'name', '', 'required maxlength="120"') . field('Código', 'sku') . field('Precio de venta', 'price', '', 'type="number" step="0.01" min="0" required') . field('Costo', 'cost', '', 'type="number" step="0.01" min="0"', 'Se actualiza solo con tus compras') . area_f('Descripción para el menú', 'description', '', 'maxlength="500"') . '<div class="wide">' . file_f('Foto', 'image') . '</div><div class="wide std">' . check_f('Controlar existencias', 'track_stock', false, 'Descuenta al vender y avisa cuando queda poco') . '</div><div class="stk0">' . field('Existencia inicial', 'stock', '', 'type="number" step="0.01" min="0"') . '</div><div class="stk">' . field('Avisar cuando queden', 'min_stock', '', 'type="number" step="0.01" min="0"') . '</div>' . check_f('Mostrar en el menú QR', 'in_menu') . check_f('Enviar a cocina', 'kitchen', false, 'Aparece en la pantalla de cocina al pedirlo') . check_f('Disponible', 'available'), 'guardar', 'Guardar producto', true)
+    . modal('aj', 'Ajustar existencia', field('Cantidad que hay ahora', 'stock', '', 'type="number" step="0.01" min="0" required') . field('Motivo', 'ref', '', 'placeholder="Conteo físico, merma, vencido"'), 'ajuste');
+echo '<dialog id="cats" class="sheet"><div class="sheet-h"><h2>Categorías</h2><button class="ib" data-close aria-label="Cerrar">' . icon('x') . '</button></div><div class="sheet-b">'; foreach ($cats as $c) echo '<div class="lrow"><span class="thumb">' . h($c['icon'] ?: mb_substr($c['name'], 0, 1)) . '</span><div class="m"><strong>' . h($c['name']) . '</strong></div><div class="do">' . edit_btn('cat', $c, 'Editar categoría') . act_btn('catdel', $c['id'], 'Eliminar', 'trash', '¿Eliminar la categoría ' . $c['name'] . '?', 'bad') . '</div></div>'; if (!$cats) echo '<p class="mute">Agrupa tu menú: pasteles, bebidas, desayunos.</p>'; echo '</div><div class="sheet-f">' . btn('Nueva categoría', 'plus', 'data-open="cat"') . '</div></dialog>' . modal('cat', 'Nueva categoría', field('Nombre', 'name', '', 'required') . field('Emoji (opcional)', 'icon', '', 'maxlength="4" placeholder="🍰"') . field('Orden en el menú', 'sort', '', 'type="number" min="0" max="999"'), 'cat');
+page_end();
+echo '<script>(()=>{const f=$("#prod form"),u=()=>{const s=f.type.value==="servicio",t=f.track_stock.checked&&!s;$(".std",f).hidden=s;$(".stk",f).hidden=!t;$(".stk0",f).hidden=!t||!!f.id.value};f.addEventListener("change",u);f.addEventListener("filled",u)})()</script>';
