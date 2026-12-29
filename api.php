@@ -76,16 +76,31 @@ case 'guest_edit':
     out(['order' => order_state($oid)]);
 case 'order_edit':
     need('orden');
-    tx(function () use ($oid) {
+    $r = tx(function () use ($oid) {
         $o = order_open($oid);
         if (isset($_POST['label'])) q('UPDATE orders SET label=? WHERE id=?', [cut(p('label'), 80), $oid]);
         if (isset($_POST['customer_id'])) { $c = (int)p('customer_id'); if ($c) own('customers', $c); q('UPDATE orders SET customer_id=? WHERE id=?', [$c ?: null, $oid]); }
         if (isset($_POST['discount'])) {
             need('cobrar'); $v = num(p('discount')); if (p('kind') === 'pct') { if ($v > 100) fail('El descuento no puede pasar de 100%.'); $v = $o['subtotal'] * $v / 100; }
-            q('UPDATE orders SET discount=? WHERE id=?', [dec(cents($v)), $oid]); recalc($oid);
+            q('UPDATE orders SET discount=? WHERE id=?', [dec(cents($v)), $oid]); return close_if_paid($o);
         }
+        return false;
+    });
+    out(['order' => order_state($oid), 'closed' => $r]);
+case 'charge_add': /* empaque, domicilio, recargo... en monto fijo o % del consumo ya con descuento */
+    need('cobrar');
+    tx(function () use ($oid) {
+        $o = order_open($oid); $n = cut(p('name'), 60); if ($n === '') fail('Escribe el nombre del cargo.'); $v = num(p('amount'));
+        if ((int)val('SELECT COUNT(*) FROM order_charges WHERE order_id=?', [$oid]) >= 20) fail('Este pedido ya tiene demasiados cargos.');
+        if (p('kind') === 'pct') { if ($v > 100) fail('El cargo no puede pasar de 100%.'); $v = ($o['subtotal'] - $o['discount']) * $v / 100; }
+        if (cents($v) <= 0) fail('El cargo debe ser mayor a cero.');
+        ins('order_charges', ['order_id' => $oid, 'name' => $n, 'amount' => dec(cents($v)), 'user_id' => user()['id'], 'created_at' => date('Y-m-d H:i:s')]); recalc($oid);
     });
     out(['order' => order_state($oid)]);
+case 'charge_del':
+    need('cobrar');
+    $r = tx(function () use ($oid) { $o = order_open($oid); q('DELETE FROM order_charges WHERE id=? AND order_id=?', [(int)p('charge_id'), $oid]); return close_if_paid($o); });
+    out(['order' => order_state($oid), 'closed' => $r]);
 case 'customer_add':
     need('orden'); if (p('name') === '') fail('Escribe el nombre del cliente.');
     out(['id' => ins('customers', ['business_id' => $bid, 'name' => cut(p('name'), 120), 'nit' => cut(p('nit'), 30), 'phone' => cut(p('phone'), 40), 'created_at' => date('Y-m-d H:i:s')])]);
@@ -97,10 +112,10 @@ case 'move': /* cambiar de mesa, o unir si la otra está ocupada */
         if (!$dest) { q("UPDATE orders SET mesa_id=?, type='mesa' WHERE id=?", [$to, $oid]); q('UPDATE calls SET mesa_id=? WHERE order_id=? AND done=0', [$to, $oid]); return $oid; }
         $d = order_open($dest); $n = (int)val('SELECT COUNT(*) FROM order_guests WHERE order_id=?', [$dest]);
         foreach (rows('SELECT id FROM order_guests WHERE order_id=? ORDER BY id', [$oid]) as $g) q('UPDATE order_guests SET order_id=?, color=? WHERE id=?', [$dest, $n++ % 8, $g['id']]);
-        q('UPDATE order_items SET order_id=? WHERE order_id=?', [$dest, $oid]); q('UPDATE payments SET order_id=? WHERE order_id=?', [$dest, $oid]);
+        q('UPDATE order_items SET order_id=? WHERE order_id=?', [$dest, $oid]); q('UPDATE payments SET order_id=? WHERE order_id=?', [$dest, $oid]); q('UPDATE order_charges SET order_id=? WHERE order_id=?', [$dest, $oid]);
         q('UPDATE calls SET order_id=?, mesa_id=? WHERE order_id=? AND done=0', [$dest, $to, $oid]);
         q('UPDATE orders SET discount=? WHERE id=?', [dec(cents($d['discount']) + cents($o['discount'])), $dest]);
-        q("UPDATE orders SET status='anulada', subtotal=0, discount=0, total=0, void_reason=?, closed_at=NOW() WHERE id=?", ['Unido al pedido #' . $d['number'], $oid]);
+        q("UPDATE orders SET status='anulada', subtotal=0, discount=0, charges=0, total=0, void_reason=?, closed_at=NOW() WHERE id=?", ['Unido al pedido #' . $d['number'], $oid]);
         recalc($dest); return $dest;
     });
     out(['order' => order_state($id)]);

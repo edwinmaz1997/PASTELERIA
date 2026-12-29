@@ -3,7 +3,7 @@ defined('APP') || exit;
 /* Resultado del período. Ganancia neta = ventas - costo de lo vendido - gastos. Las compras no se restan: entran como costo al vender. */
 function profit($de, $al) {
     global $B; $r = [$B['id'], "$de 00:00:00", "$al 23:59:59"];
-    $o = row("SELECT COUNT(*) n, COALESCE(SUM(total),0) ventas, COALESCE(SUM(discount),0) descuentos, COALESCE(SUM(tip),0) propinas FROM orders WHERE business_id=? AND status='cobrada' AND closed_at BETWEEN ? AND ?", $r);
+    $o = row("SELECT COUNT(*) n, COALESCE(SUM(total),0) ventas, COALESCE(SUM(discount),0) descuentos, COALESCE(SUM(charges),0) cargos, COALESCE(SUM(tip),0) propinas FROM orders WHERE business_id=? AND status='cobrada' AND closed_at BETWEEN ? AND ?", $r);
     $o['costo'] = val("SELECT COALESCE(SUM(i.qty*i.cost),0) FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.business_id=? AND o.status='cobrada' AND o.closed_at BETWEEN ? AND ? AND i.status<>'cancelado'", $r);
     $o['gastos'] = val('SELECT COALESCE(SUM(amount),0) FROM expenses WHERE business_id=? AND date BETWEEN ? AND ?', [$B['id'], $de, $al]);
     $o['compras'] = val("SELECT COALESCE(SUM(total),0) FROM purchases WHERE business_id=? AND status<>'anulada' AND date BETWEEN ? AND ?", [$B['id'], $de, $al]);

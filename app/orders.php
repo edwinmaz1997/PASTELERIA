@@ -71,9 +71,9 @@ function cancel_item($o, $it, $qty = null) {
 function paid_cents($oid) { return cents(val("SELECT COALESCE(SUM(amount),0) FROM payments WHERE order_id=? AND status='confirmado'", [$oid])); }
 function recalc($oid) {
     $sub = 0; foreach (rows("SELECT qty,price FROM order_items WHERE order_id=? AND status NOT IN ('cancelado','por_confirmar')", [$oid]) as $i) $sub += (int)round($i['qty'] * cents($i['price']));
-    $disc = min($sub, cents(val('SELECT discount FROM orders WHERE id=?', [$oid]))); $total = $sub - $disc;
+    $disc = min($sub, cents(val('SELECT discount FROM orders WHERE id=?', [$oid]))); $extra = cents(val('SELECT COALESCE(SUM(amount),0) FROM order_charges WHERE order_id=?', [$oid])); $total = $sub - $disc + $extra;
     if ($total < paid_cents($oid)) fail('Ese cambio deja el total por debajo de lo que ya se pagó.');
-    q('UPDATE orders SET subtotal=?, discount=?, total=? WHERE id=?', [dec($sub), dec($disc), dec($total), $oid]);
+    q('UPDATE orders SET subtotal=?, discount=?, charges=?, total=? WHERE id=?', [dec($sub), dec($disc), dec($extra), dec($total), $oid]);
     return $total;
 }
 
@@ -100,9 +100,9 @@ function order_state($oid) {
     $left = max(0, $total - $paid); $net = allocate($total, $gross); $due = [];
     foreach ($net as $k => $n) $due[$k] = max(0, $n - ($gp[$k] ?? 0));
     if (array_sum($due) !== $left) $due = array_sum($due) ? allocate($left, $due) : $due; // pagos generales o de más se reparten entre los demás
-    foreach ($guests as &$g) { $k = $g['id']; $g += ['share' => $net[$k] / 100, 'shared' => $sh[$k] / 100, 'paid' => ($gp[$k] ?? 0) / 100, 'due' => $due[$k] / 100, 'waiting' => $wait[$k] / 100]; } unset($g);
+    foreach ($guests as &$g) { $k = $g['id']; $g += ['share' => $net[$k] / 100, 'shared' => $sh[$k] / 100, 'paid' => ($gp[$k] ?? 0) / 100, 'adjust' => ($net[$k] - $gross[$k]) / 100, 'due' => $due[$k] / 100, 'waiting' => $wait[$k] / 100]; } unset($g);
     return ['id' => (int)$o['id'], 'number' => (int)$o['number'], 'type' => $o['type'], 'mesa_id' => $o['mesa_id'], 'mesa' => $o['mesa'], 'label' => $o['label'], 'status' => $o['status'], 'customer_id' => $o['customer_id'], 'customer' => $o['customer'], 'opened_at' => $o['opened_at'],
-        'items' => $items, 'guests' => $guests, 'payments' => $pays, 'subtotal' => (float)$o['subtotal'], 'discount' => (float)$o['discount'], 'total' => $total / 100, 'paid' => $paid / 100, 'pending' => $pend / 100, 'left' => $left / 100, 'unconfirmed' => $unc / 100, 'shared' => $shared / 100];
+        'items' => $items, 'guests' => $guests, 'payments' => $pays, 'subtotal' => (float)$o['subtotal'], 'discount' => (float)$o['discount'], 'charges' => array_map(function ($c) { return ['id' => (int)$c['id'], 'name' => $c['name'], 'amount' => (float)$c['amount']]; }, rows('SELECT id,name,amount FROM order_charges WHERE order_id=? ORDER BY id', [$o['id']])), 'total' => $total / 100, 'paid' => $paid / 100, 'pending' => $pend / 100, 'left' => $left / 100, 'unconfirmed' => $unc / 100, 'shared' => $shared / 100];
 }
 
 function add_guest($oid, $name, $token = '') {
@@ -131,6 +131,7 @@ function cash_expected($s) {
 function close_if_paid($o, $force = false) {
     $total = recalc($o['id']); $paid = paid_cents($o['id']);
     if ($total > $paid || (!$paid && !$force)) return false;
+    if (val("SELECT 1 FROM payments WHERE order_id=? AND status='pendiente' LIMIT 1", [$o['id']])) { if ($force) fail('Hay un voucher por revisar en este pedido.'); return false; }
     $c = row("SELECT SUM(status='por_confirmar') w, SUM(status NOT IN ('por_confirmar','cancelado')) n FROM order_items WHERE order_id=?", [$o['id']]);
     if ($c['w'] || !$c['n']) { if ($force) fail($c['w'] ? 'Hay productos por confirmar.' : 'El pedido no tiene productos.'); return false; }
     q("UPDATE orders SET status='cobrada', closed_at=NOW(), tip=(SELECT COALESCE(SUM(tip),0) FROM payments WHERE order_id=? AND status='confirmado') WHERE id=?", [$o['id'], $o['id']]);

@@ -1,6 +1,6 @@
 <?php
 defined('APP') || exit;
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /* Crea o actualiza las tablas. Al cambiar el esquema: subir SCHEMA_VERSION y agregar el ALTER en $steps. */
 function migrate() {
@@ -27,15 +27,17 @@ function migrate() {
     'purchase_items' => "$id, purchase_id INT UNSIGNED NOT NULL, product_id INT UNSIGNED NOT NULL, name VARCHAR(120) NOT NULL, qty $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, KEY (purchase_id)",
     'expenses' => "$id, $b, category VARCHAR(60) NOT NULL, description VARCHAR(255) NOT NULL DEFAULT '', amount $m, date DATE NOT NULL, method VARCHAR(15) NOT NULL DEFAULT 'efectivo', voucher VARCHAR(60) NULL, cash_session_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (business_id,date), KEY (cash_session_id)",
     'cash_sessions' => "$id, $b, user_id INT UNSIGNED NOT NULL, opening $m, opened_at DATETIME NOT NULL, closed_at DATETIME NULL, closed_by INT UNSIGNED NULL, expected DECIMAL(12,2) NULL, counted DECIMAL(12,2) NULL, notes VARCHAR(255) NOT NULL DEFAULT '', KEY (business_id,closed_at)",
-    'orders' => "$id, $b, number INT UNSIGNED NOT NULL, type VARCHAR(10) NOT NULL DEFAULT 'mesa', mesa_id INT UNSIGNED NULL, label VARCHAR(80) NOT NULL DEFAULT '', customer_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, status VARCHAR(10) NOT NULL DEFAULT 'abierta', subtotal $m, discount $m, tip $m, total $m, void_reason VARCHAR(255) NOT NULL DEFAULT '', opened_at DATETIME NOT NULL, closed_at DATETIME NULL, KEY (business_id,status), KEY (business_id,closed_at), KEY (mesa_id,status)",
+    'orders' => "$id, $b, number INT UNSIGNED NOT NULL, type VARCHAR(10) NOT NULL DEFAULT 'mesa', mesa_id INT UNSIGNED NULL, label VARCHAR(80) NOT NULL DEFAULT '', customer_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, status VARCHAR(10) NOT NULL DEFAULT 'abierta', subtotal $m, discount $m, charges $m, tip $m, total $m, void_reason VARCHAR(255) NOT NULL DEFAULT '', opened_at DATETIME NOT NULL, closed_at DATETIME NULL, KEY (business_id,status), KEY (business_id,closed_at), KEY (mesa_id,status)",
     'order_guests' => "$id, order_id INT UNSIGNED NOT NULL, name VARCHAR(40) NOT NULL, token CHAR(32) NOT NULL DEFAULT '', color TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY (order_id)",
     'order_items' => "$id, order_id INT UNSIGNED NOT NULL, product_id INT UNSIGNED NOT NULL, guest_id INT UNSIGNED NULL, name VARCHAR(120) NOT NULL, qty $m, price $m, cost DECIMAL(12,4) NOT NULL DEFAULT 0, notes VARCHAR(160) NOT NULL DEFAULT '', status VARCHAR(15) NOT NULL, stocked TINYINT NOT NULL DEFAULT 0, source VARCHAR(5) NOT NULL DEFAULT 'staff', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, sent_at DATETIME NULL, KEY (order_id), KEY (status), KEY (product_id)",
+    'order_charges' => "$id, order_id INT UNSIGNED NOT NULL, name VARCHAR(60) NOT NULL, amount $m, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (order_id)",
     'payments' => "$id, $b, order_id INT UNSIGNED NOT NULL, guest_id INT UNSIGNED NULL, cash_session_id INT UNSIGNED NULL, amount $m, tip $m, received DECIMAL(12,2) NULL, method VARCHAR(15) NOT NULL, reference VARCHAR(80) NOT NULL DEFAULT '', voucher VARCHAR(60) NULL, status VARCHAR(12) NOT NULL DEFAULT 'confirmado', user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL, KEY (order_id), KEY (cash_session_id), KEY (business_id,status)",
     'calls' => "$id, $b, mesa_id INT UNSIGNED NOT NULL, order_id INT UNSIGNED NULL, kind VARCHAR(10) NOT NULL, detail VARCHAR(160) NOT NULL DEFAULT '', done TINYINT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, KEY (business_id,done), KEY (mesa_id)",
     ];
+    val("SELECT GET_LOCK('pos_migrate',20)"); // dos visitas a la vez no deben actualizar dos veces
     foreach ($T as $n => $cols) db()->exec("CREATE TABLE IF NOT EXISTS `$n` ($cols) $o");
-    $steps = [];
+    $steps = [2 => ['ALTER TABLE orders ADD charges DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER discount']];
     $from = (int)val("SELECT v FROM settings WHERE k='schema'");
     foreach ($steps as $v => $sqls) if ($from && $from < $v) foreach ($sqls as $s) db()->exec($s);
-    pset_save('schema', SCHEMA_VERSION);
+    pset_save('schema', SCHEMA_VERSION); val("SELECT RELEASE_LOCK('pos_migrate')");
 }
