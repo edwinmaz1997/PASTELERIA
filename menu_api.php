@@ -10,6 +10,8 @@ $tk = $_COOKIE['mesa_yo'] ?? ''; $me = null;
 if (is_string($tk) && preg_match('/^[0-9a-f]{32}$/', $tk)) {
     $me = row("SELECT g.*, o.mesa_id, o.status ostatus FROM order_guests g JOIN orders o ON o.id=g.order_id WHERE g.token=? AND o.business_id=? ORDER BY g.id DESC LIMIT 1", [$tk, $B['id']]);
     if ($me && (int)$me['mesa_id'] !== (int)$M['id'] && strtotime($me['created_at']) < time() - 6 * 3600) $me = null;
+    /* Al escanear de nuevo, una cuenta ya cobrada no se muestra: la visita empieza de cero */
+    if ($me && $a === 'state' && g('nuevo') && $me['ostatus'] !== 'abierta') $me = null;
 }
 function guest_state() {
     global $me, $M;
